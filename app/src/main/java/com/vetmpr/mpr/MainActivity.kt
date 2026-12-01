@@ -8,7 +8,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.vetmpr.mpr.data.GeminiApiKeyStore
 import com.vetmpr.mpr.data.RegisterAiExtractor
 import com.vetmpr.mpr.ui.screens.VetMprHomeScreen
 import com.vetmpr.mpr.ui.theme.VetMprTheme
@@ -35,9 +34,7 @@ private fun VetMprRootApp() {
             override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T {
                 return VetMprViewModel(
                     appContext = appContext,
-                    aiExtractor = RegisterAiExtractor(
-                        apiKeyProvider = { GeminiApiKeyStore.get(appContext) }
-                    )
+                    aiExtractor = RegisterAiExtractor()
                 ) as T
             }
         }

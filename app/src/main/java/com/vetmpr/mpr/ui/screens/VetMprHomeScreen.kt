@@ -130,7 +130,7 @@ fun VetMprHomeScreen(viewModel: VetMprViewModel) {
                 )
             }
 
-            // AI scanner (Gemini key + photo upload / camera)
+            // AI scanner (on-device OCR: photo upload / camera)
             PhotoScannerCard(
                 photos = state.photos,
                 aiState = state.aiState,

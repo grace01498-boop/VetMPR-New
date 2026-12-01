@@ -163,8 +163,8 @@ class VetMprViewModel(
         if (extractedCells.isEmpty()) {
             _uiState.update {
                 it.copy(
-                    aiState = AiExtractionState.Error("Photo mein koi data padha nahi gaya. Saaf photo phir try karein."),
-                    statusBanner = "Photo mein koi data padha nahi gaya. Saaf, seedhi photo phir try karein — ya sheet mein seedha bhar dein.",
+                    aiState = AiExtractionState.Error("फोटो साफ़ नहीं पढ़ी गई — दोबारा खींचें या कान से बोलकर भरें।"),
+                    statusBanner = "फोटो साफ़ नहीं पढ़ी गई — दोबारा खींचें या कान से बोलकर भरें।",
                     statusIsError = true
                 )
             }
@@ -188,7 +188,7 @@ class VetMprViewModel(
                 aiFilledKeys = state.aiFilledKeys + extractedCells.keys,
                 kpiSummary = MprCalculator.computeKpiSummary(computed),
                 aiState = AiExtractionState.Success(count, detectedSheet),
-                statusBanner = "Ho gaya! $count khaanon mein data bhar diya gaya hai. ${targetSheet.shortTitle} sheet kholi gayi hai — baki bharap bhi sabhi sheeton mein hai.",
+                statusBanner = "$count खानों में डेटा भर दिया गया है (Sheet: ${targetSheet.shortTitle})। ${targetSheet.shortTitle} sheet kholi gayi hai — ek baar check karke zaroorat ho to khane sudhaar sakte hain.",
                 statusIsError = false
             )
         }

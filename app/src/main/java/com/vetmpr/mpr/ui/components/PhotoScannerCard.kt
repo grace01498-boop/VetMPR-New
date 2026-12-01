@@ -43,10 +43,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -70,7 +67,6 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
 import com.vetmpr.mpr.R
-import com.vetmpr.mpr.data.GeminiApiKeyStore
 import com.vetmpr.mpr.model.AiExtractionState
 import com.vetmpr.mpr.model.CapturedRegisterPhoto
 import kotlinx.coroutines.Dispatchers
@@ -93,8 +89,6 @@ fun PhotoScannerCard(
     val scope = rememberCoroutineScope()
     var zoomedPhoto by remember { mutableStateOf<CapturedRegisterPhoto?>(null) }
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
-    var apiKeyInput by remember { mutableStateOf(GeminiApiKeyStore.get(context) ?: "") }
-    var keySaved by remember { mutableStateOf(GeminiApiKeyStore.get(context) != null) }
 
     // Zero-permission Android Photo Picker (Play Policy compliant)
     val galleryLauncher = rememberLauncherForActivityResult(
@@ -176,38 +170,6 @@ fun PhotoScannerCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                }
-            }
-
-            // Gemini API Key field (Direct Google AI — Firebase App Check bypass)
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedTextField(
-                    value = apiKeyInput,
-                    onValueChange = { apiKeyInput = it; keySaved = false },
-                    label = { Text("Gemini API Key (aistudio.google.com se copy karke paste karein)") },
-                    placeholder = { Text("AIza...") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth().testTag("gemini_api_key_field")
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = if (keySaved) "✅ Key saved — ab photo scan direct Google AI se chalega" else if (apiKeyInput.trim().isEmpty()) "Key paste karke Save karein — bina key AI photo scan nahi chalega." else "Save dabayein taaki key phone mein store ho.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (keySaved) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f)
-                    )
-                    TextButton(
-                        onClick = {
-                            GeminiApiKeyStore.set(context, apiKeyInput)
-                            keySaved = apiKeyInput.trim().isNotEmpty()
-                        },
-                        modifier = Modifier.testTag("gemini_api_key_save")
-                    ) { Text("Save") }
                 }
             }
 

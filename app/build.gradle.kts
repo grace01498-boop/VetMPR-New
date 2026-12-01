@@ -62,5 +62,6 @@ dependencies {
   implementation(libs.androidx.lifecycle.viewmodel.compose)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
+  implementation(libs.mlkit.text.recognition)
   debugImplementation(libs.androidx.compose.ui.tooling)
 }

@@ -1,16 +1,18 @@
 package com.vetmpr.mpr.data
 
 import android.graphics.Bitmap
-import android.util.Base64
 import android.util.Log
-import java.io.ByteArrayOutputStream
-import java.net.HttpURLConnection
-import java.net.URL
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.TextRecognizerOptions
 import com.vetmpr.mpr.domain.MprCalculator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import org.json.JSONObject
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 data class RegisterExtractionOutput(
     val detectedSheet: String,
@@ -18,33 +20,43 @@ data class RegisterExtractionOutput(
 )
 
 /**
- * New app AI: direct Google Gemini REST only (no Firebase).
- * The user pastes their own Gemini API key once in the app; it is stored
- * on the phone (GeminiApiKeyStore) and reused.
+ * NEW APP scanner: fully ON-DEVICE. No Gemini, no Firebase, no API key,
+ * no internet. Photos are read with ML Kit Text Recognition (Latin model,
+ * bundled with the app), then a local keyword + number parser maps the
+ * numbers to the right sheet's cell IDs (s1_* Treatment, s2_* Sex Sorted,
+ * s3_* Conventional, s4_* Vaccination). Voice transcripts go through the
+ * same local parser.
+ *
+ * Limitation (stated honestly): on-device OCR reads printed/clear text
+ * best; handwritten Hindi pages may need the user to verify/edit cells
+ * after filling — every cell stays editable.
  */
-class RegisterAiExtractor(
-    private val apiKeyProvider: () -> String? = { null }
-) {
+class RegisterAiExtractor {
 
     suspend fun extractFromPhotos(photos: List<Bitmap>): Result<RegisterExtractionOutput> {
         if (photos.isEmpty()) {
             return Result.failure(IllegalArgumentException("Pehle photo chunein ya camera se photo kheenchein."))
         }
-        val key = try { apiKeyProvider()?.trim() } catch (e: Exception) { null }
-        if (key.isNullOrBlank()) {
-            return Result.failure(
-                IllegalStateException("AI photo scanner ke liye Gemini API key chahiye. Upar apni Google AI Studio API key paste karke Save dabayein (aistudio.google.com).")
-            )
-        }
         return try {
-            val rawJson = withTimeout(90_000L) { callDirectGemini(key, EXTRACTION_PROMPT, photos) }
-            parseRawJson(rawJson)
+            val allText = withTimeout(120_000L) {
+                val sb = StringBuilder()
+                for (bmp in photos) {
+                    sb.append(runOcr(downscale(bmp))).append("\n")
+                }
+                sb.toString()
+            }
+            val parsed = parseTextToCells(allText)
+            if (parsed.extractedCells.isEmpty()) {
+                Result.success(parsed)
+            } else {
+                Result.success(parsed)
+            }
         } catch (e: CancellationException) { throw e }
         catch (e: TimeoutCancellationException) {
-            Result.failure(IllegalStateException("Photo analysis timed out. Kam ya saaf photo ke saath phir try karein."))
+            Result.failure(IllegalStateException("Photo padhne mein samay laga — saaf photo ke saath phir try karein."))
         } catch (e: Exception) {
-            Log.e(TAG, "Direct Gemini photo extraction failed", e)
-            Result.failure(IllegalStateException("Gemini API se photo scan nahi hua: " + (e.message ?: "network error") + ". Key sahi paste karein aur internet check karein."))
+            Log.e(TAG, "On-device OCR failed", e)
+            Result.failure(IllegalStateException("Photo padhi nahi ja payi: " + (e.message ?: "OCR error") + ". Saaf, seedhi photo phir try karein."))
         }
     }
 
@@ -53,212 +65,219 @@ class RegisterAiExtractor(
         if (spoken.isEmpty()) {
             return Result.failure(IllegalArgumentException("Pehle mic dabakar kuch bole — jaise \"Treatment mein 25 gay, 4 bhains\"."))
         }
-        val key = try { apiKeyProvider()?.trim() } catch (e: Exception) { null }
-        if (key.isNullOrBlank()) {
-            return Result.failure(
-                IllegalStateException("AI voice input ke liye Gemini API key chahiye. Upar apni Google AI Studio API key paste karke Save dabayein.")
-            )
-        }
-        return try {
-            val rawJson = withTimeout(60_000L) {
-                callDirectGemini(key, VOICE_EXTRACTION_PROMPT + "\n\nSPOKEN TEXT (Hindi/English mixed):\n" + spoken, null)
-            }
-            parseRawJson(rawJson)
-        } catch (e: CancellationException) { throw e }
-        catch (e: TimeoutCancellationException) {
-            Result.failure(IllegalStateException("Voice analysis timed out. Dobara dheere bolkar try karein."))
-        } catch (e: Exception) {
-            Log.e(TAG, "Direct Gemini voice extraction failed", e)
-            Result.failure(IllegalStateException("Gemini API se voice scan nahi hua: " + (e.message ?: "network error") + ". Key sahi paste karein."))
-        }
+        return Result.success(parseTextToCells(spoken))
     }
 
-    private fun parseRawJson(rawJson: String): Result<RegisterExtractionOutput> {
-        var text = rawJson.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
-        val firstBrace = text.indexOf('{')
-        val lastBrace = text.lastIndexOf('}')
-        if (firstBrace >= 0 && lastBrace > firstBrace) {
-            text = text.substring(firstBrace, lastBrace + 1)
-        }
-        val root = JSONObject(text)
-        val detectedSheet = root.optString("detectedSheet", root.optString("sheet", "MPR Register"))
-        val extracted = LinkedHashMap<String, String>()
-        fun addEntry(rawId: Any?, rawVal: Any?) {
-            val id = rawId.toString().trim()
-            val value = rawVal.toString().trim()
-            if (id.isNotEmpty() && value.isNotEmpty() && value != "null" && !MprCalculator.isReadOnlyId(id)) {
-                extracted[id] = value
-            }
-        }
-        // Shape A: {"entries":[{"id":"...","value":"..."}]}
-        val entriesArray = root.optJSONArray("entries")
-        if (entriesArray != null) {
-            for (i in 0 until entriesArray.length()) {
-                val item = entriesArray.optJSONObject(i) ?: continue
-                val id = item.optString("id", item.optString("cell", item.optString("cellId", ""))).trim()
-                val value = item.optString("value", item.optString("val", "")).trim()
-                addEntry(id, value)
-            }
-        }
-        // Shape B: {"cells":{"s1_...":"25"}} or {"extractedCells":{...}}
-        val cellsObj = root.optJSONObject("cells") ?: root.optJSONObject("extractedCells") ?: root.optJSONObject("values")
-        if (cellsObj != null) {
-            val keys = cellsObj.keys()
-            while (keys.hasNext()) {
-                val k = keys.next()
-                addEntry(k, cellsObj.opt(k))
-            }
-        }
-        // Shape C: flat {"s1_...":"25","s2_...":"19"}
-        val keys = root.keys()
-        while (keys.hasNext()) {
-            val k = keys.next()
-            if (k.startsWith("s1_") || k.startsWith("s2_") || k.startsWith("s3_") || k.startsWith("s4_")) {
-                addEntry(k, root.opt(k))
-            }
-        }
-        return Result.success(RegisterExtractionOutput(detectedSheet, extracted))
+    private suspend fun runOcr(bitmap: Bitmap): String = withContext(kotlinx.coroutines.Dispatchers.Default) {
+        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        val image = InputImage.fromBitmap(bitmap, 0)
+        suspendCancellableCoroutine { cont ->
+            recognizer.process(image)
+                .addOnSuccessListener { text -> cont.resume(text.text) }
+                .addOnFailureListener { err -> cont.resumeWithException(err) }
+        }.also { recognizer.close() }
     }
 
-    private suspend fun callDirectGemini(apiKey: String, prompt: String, photos: List<Bitmap>?): String {
-        // 3.8-flash is primary (2.0-flash is retired per Google's own 404); 2.5-flash is the only fallback.
-        // Fall back only on HTTP 404.
-        val modelsToTry = listOf("gemini-3.8-flash", "gemini-2.5-flash")
-        var lastError: Exception? = null
-        for (modelName in modelsToTry) {
-            try {
-                return callDirectGeminiWithModel(apiKey, prompt, photos, modelName)
-            } catch (e: IllegalStateException) {
-                lastError = e
-                if (e.message?.contains("404") != true) throw e
-            }
-        }
-        throw IllegalStateException("All Gemini models failed. Last error: " + (lastError?.message ?: "unknown"))
-    }
-
-    private suspend fun callDirectGeminiWithModel(apiKey: String, prompt: String, photos: List<Bitmap>?, modelName: String): String =
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            val url = URL("https://generativelanguage.googleapis.com/v1beta/models/" + modelName + ":generateContent")
-            val conn = (url.openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                connectTimeout = 30_000
-                readTimeout = 90_000
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json")
-                setRequestProperty("x-goog-api-key", apiKey)
-            }
-            val parts = org.json.JSONArray()
-            parts.put(JSONObject().put("text", prompt))
-            if (photos != null) {
-                for (bmp in photos) {
-                    val scaled = downscaleForUpload(bmp)
-                    val out = ByteArrayOutputStream()
-                    scaled.compress(Bitmap.CompressFormat.JPEG, 80, out)
-                    val b64 = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
-                    val inline = JSONObject()
-                        .put("mimeType", "image/jpeg")
-                        .put("data", b64)
-                    parts.put(JSONObject().put("inlineData", inline))
-                }
-            }
-            val body = JSONObject().apply {
-                val contents = org.json.JSONArray()
-                contents.put(JSONObject().put("parts", parts))
-                put("contents", contents)
-                put("generationConfig", JSONObject()
-                    .put("responseMimeType", "application/json")
-                    .put("temperature", 0.05))
-            }
-            val bytes = body.toString().toByteArray(Charsets.UTF_8)
-            conn.outputStream.use { it.write(bytes) }
-            val code = conn.responseCode
-            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val resp = stream.use { String(it.readBytes(), Charsets.UTF_8) }
-            conn.disconnect()
-            if (code !in 200..299) {
-                throw IllegalStateException("Gemini API error $code: $resp")
-            }
-            val root = JSONObject(resp)
-            val cands = root.optJSONArray("candidates")
-            if (cands == null || cands.length() == 0) throw IllegalStateException("Gemini returned no candidates: $resp")
-            val content = cands.optJSONObject(0)?.optJSONObject("content") ?: throw IllegalStateException("Gemini empty content")
-            val cparts = content.optJSONArray("parts") ?: throw IllegalStateException("Gemini empty parts")
-            var text = ""
-            for (i in 0 until cparts.length()) {
-                val t = cparts.optJSONObject(i)?.optString("text")
-                if (!t.isNullOrEmpty()) { text = t; break }
-            }
-            if (text.isBlank()) throw IllegalStateException("Gemini returned empty text")
-            text.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
-        }
-
-    private fun downscaleForUpload(src: Bitmap, maxDim: Int = 1400): Bitmap {
-        val w = src.width
-        val h = src.height
+    private fun downscale(src: Bitmap, maxDim: Int = 1600): Bitmap {
+        val w = src.width; val h = src.height
         if (w <= maxDim && h <= maxDim) return src
         val ratio = maxDim.toFloat() / maxOf(w, h).toFloat()
-        val newW = (w * ratio).toInt().coerceAtLeast(1)
-        val newH = (h * ratio).toInt().coerceAtLeast(1)
-        return Bitmap.createScaledBitmap(src, newW, newH, true)
+        return Bitmap.createScaledBitmap(src, (w * ratio).toInt().coerceAtLeast(1), (h * ratio).toInt().coerceAtLeast(1), true)
+    }
+
+    // ---------- Local keyword + number parser (shared by OCR text and voice) ----------
+
+    fun parseTextToCells(rawText: String): RegisterExtractionOutput {
+        val text = normalize(rawText)
+        val sheet = detectSheet(text)
+        val cells = LinkedHashMap<String, String>()
+        fun put(id: String, value: String) {
+            if (value.isNotEmpty() && !MprCalculator.isReadOnlyId(id)) cells[id] = value
+        }
+        // Month: January..December / जनवरी..दिसंबर -> sheet month cell
+        val monthNames = listOf(
+            "january", "february", "march", "april", "may", "june",
+            "july", "august", "september", "october", "november", "december"
+        )
+        val monthHindi = listOf("जनवरी", "फरवरी", "मार्च", "अप्रैल", "मई", "जून", "जुलाई", "अगस्त", "सितंबर", "अक्टूबर", "नवंबर", "दिसंबर")
+        var foundMonth: String? = null
+        monthNames.forEachIndexed { i, m -> if (text.contains(m)) foundMonth = monthNames[i].replaceFirstChar { it.uppercase() } }
+        monthHindi.forEachIndexed { i, m -> if (text.contains(m)) foundMonth = monthNames[i].replaceFirstChar { it.uppercase() } }
+        foundMonth?.let { m ->
+            when (sheet) {
+                SheetKind.SEX_SORTED -> put("s2_month", m)
+                SheetKind.CONVENTIONAL -> put("s3_month", m)
+                SheetKind.VACCINATION -> put("s4_month", m)
+                else -> put("s1_month", m)
+            }
+        }
+        // Date dd/mm/yyyy -> Treatment date cell
+        Regex("""(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{4})""").find(text)?.let { m ->
+            put("s1_date", "${m.groupValues[1].padStart(2, '0')}/${m.groupValues[2].padStart(2, '0')}/${m.groupValues[3]}")
+        }
+        when (sheet) {
+            SheetKind.TREATMENT -> fillTreatment(text, ::put)
+            SheetKind.SEX_SORTED -> fillBreeding(text, "s2", ::put)
+            SheetKind.CONVENTIONAL -> fillBreeding(text, "s3", ::put)
+            SheetKind.VACCINATION -> fillVaccination(text, ::put)
+            SheetKind.UNKNOWN -> {
+                // No sheet keyword: try every sheet's species keywords so a bare
+                // "25 gay, 4 bhains" still lands in Treatment, "HS 360" in Vaccination.
+                fillTreatment(text, ::put)
+                fillBreeding(text, "s2", ::put)
+                fillBreeding(text, "s3", ::put)
+                fillVaccination(text, ::put)
+            }
+        }
+        val sheetLabel = when (sheet) {
+            SheetKind.TREATMENT -> "Treatment (Sheet 1)"
+            SheetKind.SEX_SORTED -> "Sex Sorted AI (Sheet 2)"
+            SheetKind.CONVENTIONAL -> "Conventional AI (Sheet 3)"
+            SheetKind.VACCINATION -> "Vaccination (Sheet 4)"
+            SheetKind.UNKNOWN -> "Register"
+        }
+        return RegisterExtractionOutput(sheetLabel, cells)
+    }
+
+    private enum class SheetKind { TREATMENT, SEX_SORTED, CONVENTIONAL, VACCINATION, UNKNOWN }
+
+    private fun detectSheet(text: String): SheetKind {
+        val t = text.lowercase()
+        val vacc = t.contains("vacc") || t.contains("टीकाकरण") || t.contains("टीका") ||
+            t.contains("vaccine") || t.contains("hs") && t.contains("vacc") ||
+            Regex("""\b(hs|bq|fmd|lsd|brucella|ppr|arv|csf)\b""").containsMatchIn(t)
+        val sorted = t.contains("sex sorted") || t.contains("sexsorted") || t.contains("sex-sorted") ||
+            t.contains("सॉर्ट") || t.contains("sex sorted semen")
+        val conv = t.contains("conventional") || t.contains("कन्वेंशनल")
+        val treat = t.contains("treat") || t.contains("उपचार")
+        return when {
+            vacc -> SheetKind.VACCINATION
+            sorted -> SheetKind.SEX_SORTED
+            conv -> SheetKind.CONVENTIONAL
+            treat -> SheetKind.TREATMENT
+            else -> SheetKind.UNKNOWN
+        }
+    }
+
+    private fun fillTreatment(text: String, put: (String, String) -> Unit) {
+        // s1_t1 species columns: c0 Cattle, c1 Buffalo, c2 Sheep, c3 Goat, c4 Equine, c5 Camel, c6 Other
+        val species = listOf(
+            listOf("cattle", "cow", "गाय", "गौ") to "c0",
+            listOf("buffalo", "buff", "भैंस", "भैंसा", "भैंसे") to "c1",
+            listOf("sheep", "भेड़", "भेड़ें") to "c2",
+            listOf("goat", "बकरी", "बकरा", "बकरियाँ") to "c3",
+            listOf("equine", "horse", "घोड़ा", "घोड़ी", "ऊंट") to "c4",
+            listOf("camel", "ऊँट", "ऊंट") to "c5",
+            listOf("other", "अन्य") to "c6"
+        )
+        species.forEach { (words, col) ->
+            numberNear(words, text)?.let { put("s1_t1_$col", it) }
+        }
+    }
+
+    private fun fillBreeding(text: String, prefix: String, put: (String, String) -> Unit) {
+        // AI Done row r0: c1 Gir, c2 Rathi, c3 Tharparkar, c4 Sahiwal, c5 Kankrej,
+        // c6 Others, c7 HF Cross, c8 Jersey Cross, c9 HF 100%, c10 JR 100%, c12 Murrah, c13 Surti
+        val breeds = listOf(
+            listOf("gir", "गिर") to "c1",
+            listOf("rathi", "राठी") to "c2",
+            listOf("tharparkar", "थारपारकर") to "c3",
+            listOf("sahiwal", "साहीवाल") to "c4",
+            listOf("kankrej", "कांक्रेज") to "c5",
+            listOf("hf cross", "hf", "जर्सी") to "c7",
+            listOf("jersey", "jersy", "जर्सी") to "c8",
+            listOf("murrah", "मुर्रा") to "c12",
+            listOf("surti", "सुर्ती") to "c13",
+            listOf("other", "अन्य") to "c6"
+        )
+        breeds.forEach { (words, col) ->
+            numberNear(words, text)?.let { put("${prefix}_r0_$col", it) }
+        }
+    }
+
+    private fun fillVaccination(text: String, put: (String, String) -> Unit) {
+        // s4_r1 (All Other Institutions), cattle column is the default single number:
+        // c2 HS, c4 BQ, c6 FMD, c10 Brucella, c12 LSD, c13 ET, c16 PPR, c18 ARV, c21 CSF
+        val vaccines = listOf(
+            listOf("hs") to "c2",
+            listOf("bq") to "c4",
+            listOf("fmd") to "c6",
+            listOf("brucella", "bru") to "c10",
+            listOf("lsd") to "c12",
+            listOf("et") to "c13",
+            listOf("ppr") to "c16",
+            listOf("arv") to "c18",
+            listOf("csf") to "c21"
+        )
+        // row suffixes other than r1 exist too (camps/outbreak/total) — OCR lines rarely
+        // say which; fill r1 and only fill extra rows when the text names them.
+        vaccines.forEach { (words, col) ->
+            numberNear(words, text)?.let { put("s4_r1_$col", it) }
+        }
+        if (text.contains("camp") || text.contains("शिविर")) {
+            vaccines.forEach { (words, col) ->
+                numberNear(words, text)?.let { put("s4_c1_$col", it) }
+            }
+        }
+        if (text.contains("outbreak") || text.contains("प्रकोप")) {
+            vaccines.forEach { (words, col) ->
+                numberNear(words, text)?.let { put("s4_out_$col", it) }
+            }
+        }
+    }
+
+    /** Finds the first number adjacent (either side, within ~24 chars) to any keyword. */
+    private fun numberNear(keywords: List<String>, text: String): String? {
+        // Hindi/English number words first (voice transcripts)
+        val wordNum = hindiNumberWordBefore(keywords, text)
+        if (wordNum != null) return wordNum
+        val numRegex = Regex("""\d+(?:\.\d+)?""")
+        for (kw in keywords) {
+            var from = 0
+            while (true) {
+                val idx = text.indexOf(kw, from)
+                if (idx < 0) break
+                val start = maxOf(0, idx - 28)
+                val end = minOf(text.length, idx + kw.length + 28)
+                val window = text.substring(start, end)
+                val m = numRegex.findAll(window).minByOrNull { kotlin.math.abs(it.range.first - (idx - start)) }
+                if (m != null) return m.value
+                from = idx + kw.length
+            }
+        }
+        return null
+    }
+
+    private fun hindiNumberWordBefore(keywords: List<String>, text: String): String? {
+        val words = mapOf(
+            "शून्य" to "0", "एक" to "1", "दो" to "2", "तीन" to "3", "चार" to "4", "पांच" to "5",
+            "छह" to "6", "सात" to "7", "आठ" to "8", "नौ" to "9", "दस" to "10",
+            "ग्यारह" to "11", "बारह" to "12", "तेरह" to "13", "चौदह" to "14", "पंद्रह" to "15",
+            "सोलह" to "16", "सत्रह" to "17", "अठारह" to "18", "उन्नीस" to "19", "बीस" to "20",
+            "पच्चीस" to "25", "तीस" to "30", "चालीस" to "40", "पचास" to "50",
+            "साठ" to "60", "सत्तर" to "70", "अस्सी" to "80", "नब्बे" to "90", "सौ" to "100"
+        )
+        val list = words.keys.sortedByDescending { it.length }
+        for (kw in keywords) {
+            val idx = text.indexOf(kw)
+            if (idx < 0) continue
+            val window = text.substring(maxOf(0, idx - 30), minOf(text.length, idx + kw.length + 30))
+            for (w in list) if (window.contains(w)) return words[w]
+        }
+        return null
+    }
+
+    private fun normalize(raw: String): String {
+        val devDigits = "०१२३४५६७८९"
+        val sb = StringBuilder()
+        for (ch in raw) {
+            val i = devDigits.indexOf(ch)
+            sb.append(if (i >= 0) ('0' + i) else ch)
+        }
+        return sb.toString().lowercase().replace(Regex("""\s+"""), " ")
     }
 
     private companion object {
         const val TAG = "RegisterAiExtractor"
-
-        val EXTRACTION_PROMPT = """
-IMPORTANT SHEET ROUTING: Treatment data must go only to s1_* cells, Sex Sorted Semen data only to s2_* cells, Conventional Semen data only to s3_* cells, Vaccination data only to s4_* cells. Never mix sheets: do NOT put Treatment numbers into breeding or vaccination cells, and do NOT put breeding or vaccination numbers into Treatment cells. Each visible register page belongs to exactly one sheet — map every number on the page only to that sheet's cell IDs.
-Analyze the uploaded handwritten or printed Rajasthan Animal Husbandry Department Monthly Progress Report (MPR 2025-26) / veterinary register photo(s).
-Extract ALL visible values and map them accurately to the exact editable cell IDs below.
-Do NOT emit readonly calculated totals (like row/column totals or net balances). Only emit non-empty editable cells.
-
-SHEET 1 (HEALTH ACTIVITIES - TREATMENT):
-- Metadata: "s1_month", "s1_date", "s1_t1_lbl"
-- Section 1 Veterinary Institutions ("s1_t1"):
-  "s1_t1_c0" (Cattle), "s1_t1_c1" (Buffalo), "s1_t1_c2" (Sheep), "s1_t1_c3" (Goat), "s1_t1_c4" (Equine), "s1_t1_c5" (Camels), "s1_t1_c6" (Other),
-  "s1_t1_c8" (Dosing During month A2), "s1_t1_c9" (Dosing Upto month B1), "s1_t1_c10" (Dusting During month A3), "s1_t1_c11" (Dusting Upto month B2),
-  "s1_t1_c13" (Total Up to Last Month B3),
-  "s1_t1_c15" (Male SC), "s1_t1_c16" (Male ST), "s1_t1_c17" (Male OTH),
-  "s1_t1_c19" (Female SC), "s1_t1_c20" (Female ST), "s1_t1_c21" (Female OTH)
-- Section 2 Camps ("s1_t2_r1"=Gaushala, "s1_t2_r2"=VHF/VH, "s1_t2_r3"=Sub center, "s1_t2_r4"=DMU, "s1_t2_r5"=Other camps):
-  For r=1..5: "s1_t2_r{r}_tgt", "s1_t2_r{r}_cdm", "s1_t2_r{r}_cum", "s1_t2_r{r}_c0".."s1_t2_r{r}_c6", "s1_t2_r{r}_c8".."s1_t2_r{r}_c11", "s1_t2_r{r}_c13", "s1_t2_r{r}_c15".."s1_t2_r{r}_c17", "s1_t2_r{r}_c19".."s1_t2_r{r}_c21"
-- Section 3 Outbreaks ("s1_t3_r1".."s1_t3_r4"):
-  "s1_t3_r{r}_type", "s1_t3_r{r}_mort", "s1_t3_r{r}_morb", "s1_t3_r{r}_c0".."s1_t3_r{r}_c6", "s1_t3_r{r}_c8", "s1_t3_r{r}_c10".."s1_t3_r{r}_c12", "s1_t3_r{r}_c14".."s1_t3_r{r}_c16"
-- Section 4 Cattle Heads & Reg Fees ("s1_t4_r1"=DURING THE MONTH, "s1_t4_r2"=UPTO LAST MONTH):
-  "s1_t4_r{r}_c1" (Inst Charged), "s1_t4_r{r}_c2" (Inst Not Charged), "s1_t4_r{r}_c3" (Camps Charged), "s1_t4_r{r}_c4" (Camps Not Charged), "s1_t4_r{r}_c5" (Vacc Charged), "s1_t4_r{r}_c6" (Vacc Not Charged)
-
-SHEET 2 (BREEDING - SEX SORTED SEMEN):
-- Metadata: "s2_office", "s2_district", "s2_month"
-- Grid rows: r0=AI Done, r1=PD Total Follow up, r2=PD Found +ve, r3=Calf Male, r4=Calf Female, r6=1.Balance 1st April, r7=2.FS Received Distt HQ, r8=3.FS Received Other Inst, r9=4.FS Straws Used, r10=5.FS Straw Issued.
-- Columns: c0=AI Target (only for r0), c1=Gir, c2=Rathi, c3=Tharparkar, c4=Sahiwal, c5=Kankrej, c6=Others, c7=HF Cross, c8=Jersy Cross, c9=HF 100%, c10=JR 100%, c12=Murrah Buff, c13=Surti buff, c16=Total upto last month. -> ID: "s2_r{r}_c{c}"
-- Fees & Bharat Pashudhan: "s2_f1_dm" (No. AI @70 DM), "s2_f1_um" (UM), "s2_f3_dm" (Doorstep AI @10 DM), "s2_f3_um" (UM), "s2_bp1", "s2_bp2", "s2_bp3", "s2_bp4"
-- Beneficiaries: "s2_ben_0_c0" (Male ST DM), "s2_ben_0_c1" (Male SC DM), "s2_ben_0_c2" (Male Gen DM), "s2_ben_0_c4" (Male ST UM), "s2_ben_0_c5" (Male SC UM), "s2_ben_0_c6" (Male Gen UM), "s2_ben_1_c0" (Female ST DM), "s2_ben_1_c1" (Female SC DM), "s2_ben_1_c2" (Female Gen DM), "s2_ben_1_c4" (Female ST UM), "s2_ben_1_c5" (Female SC UM), "s2_ben_1_c6" (Female Gen UM)
-
-SHEET 3 (BREEDING - CONVENTIONAL SEMEN):
-- Metadata: "s3_office", "s3_district", "s3_month"
-- Grid rows: r0=AI Done, r1=PD Total Follow up, r2=PD Found +ve, r3=Calf Male, r4=Calf Female, r6=Balance 1st April, r7=FS Received during month, r8=FS Straws used during month.
-- Columns: same c0..c16 -> ID: "s3_r{r}_c{c}"
-- Fees, Castration & Bharat Pashudhan: "s3_f1_dm" (No. AI @50 DM), "s3_f1_um" (UM), "s3_f3_dm" (Doorstep AI @10 DM), "s3_f3_um" (UM), "s3_cas_s_dm", "s3_cas_s_um", "s3_cas_l_dm", "s3_cas_l_um", "s3_bp1", "s3_bp2", "s3_bp3", "s3_bp4"
-- Beneficiaries: "s3_ben_0_c0".."s3_ben_1_c6"
-
-SHEET 4 (HEALTH ACTIVITIES - VACCINATION 32-COLUMN):
-- Metadata & Targets: "s4_dist", "s4_month", "s4_t_hs", "s4_t_bq", "s4_t_fmd", "s4_t_bru", "s4_t_lsd", "s4_t_et", "s4_t_ppr", "s4_t_arv", "s4_t_csf"
-- Row prefixes: "s4_r1" (All Other Institutions), "s4_c1".."s4_c15" (15 camp rows), "s4_out" (In Outbreaks), "s4_tot_lm" (Total Vaccination upto last Month).
-- Columns: c2=HS Cattle, c3=HS Buff, c4=BQ Cattle, c5=BQ Buff, c6=FMD Cattle, c7=FMD Buff, c8=FMD Sheep&Goat, c9=FMD Pigs, c10=Brucella Cattle, c11=Brucella Buff, c12=LSD Cattle, c13=ET Sheep, c14=ET Goat, c15=Sheep Pox, c16=PPR Sheep, c17=PPR Goat, c18=ARV Pre-Bite, c19=ARV Post-Bite, c20=ARV Other, c21=CSF Pigs, c22=Others, c24=Male SC, c25=Male ST, c26=Male OTH, c28=Female SC, c29=Female ST, c30=Female OTH. -> ID: "{prefix}_c{c}"
-- Vaccine Stock (st0=Balance 1st April, st1=Received Nodal, st2=Received Other, st3=Vaccination during month, st4=Issued Other): "s4_st{s}_c{c}" (for c=2..22)
-
-OUTPUT FORMAT (compulsory): Reply with ONLY valid JSON and nothing else — no markdown, no explanation, no extra text. Use exactly this shape: {"detectedSheet":"Treatment (Sheet 1)","entries":[{"id":"s1_t1_c0","value":"25"},{"id":"s1_t1_c1","value":"4"}]}. Every number you read must appear once in "entries" with its exact cell "id". If a page belongs to one sheet, all its entries use only that sheet's cell IDs (s1_* Treatment, s2_* Sex Sorted, s3_* Conventional, s4_* Vaccination).
-        """.trimIndent()
-
-        val VOICE_EXTRACTION_PROMPT = """
-IMPORTANT SHEET ROUTING: Treatment data must go only to s1_* cells, Sex Sorted Semen data only to s2_* cells, Conventional Semen data only to s3_* cells, Vaccination data only to s4_* cells. Never mix sheets.
-The user has SPOKEN their MPR data (Hindi/English mixed). Convert the spoken words into exact editable cell IDs and values.
-Examples: "Treatment mein 25 gay, 4 bhains" -> s1_t1_c0=25, s1_t1_c1=4. "Sex sorted AI mein 19 gir semen" -> s2_r0_c1=19. "Vaccination mein HS 360" -> s4_r1_c2 + s4_r1_c3 etc. for HS cattle/buffalo — split only if the user gave both numbers, otherwise use the cattle column.
-Rules:
-- Only emit non-empty editable cells with exact IDs from: s1_* (Treatment), s2_* (Sex Sorted), s3_* (Conventional), s4_* (Vaccination), including the same IDs listed in the photo extraction prompt.
-- Do NOT emit readonly calculated totals.
-- If a spoken number is ambiguous, still map it to the most likely cell and note it in detectedSheet.
-- detectedSheet should name the sheet(s) the spoken data belongs to, e.g. "Treatment (Sheet 1)" or "Vaccination (Sheet 4)".
-- OUTPUT FORMAT (compulsory): Reply with ONLY valid JSON and nothing else — no markdown, no explanation. Use exactly: {"detectedSheet":"Treatment (Sheet 1)","entries":[{"id":"s1_t1_c0","value":"25"}]}. Every spoken number must appear once in "entries" with its exact cell "id".
-        """.trimIndent()
     }
 }
