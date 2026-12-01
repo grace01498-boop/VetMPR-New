@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.MedicalServices
 import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material.icons.filled.Vaccines
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vetmpr.mpr.model.MprSheet
@@ -55,6 +57,7 @@ private data class SheetTab(val sheet: MprSheet, val icon: ImageVector)
 @Composable
 fun VetMprHomeScreen(viewModel: VetMprViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val ctx = LocalContext.current
     var showClearDialog by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
@@ -168,7 +171,7 @@ fun VetMprHomeScreen(viewModel: VetMprViewModel) {
                     OutlinedButton(onClick = {
                         try {
                             val file = MprPdfExporter.exportAll(ctx, state.computedCells)
-                            val uri = FileProvider.getUriForFile(ctx, "${'$'}{ctx.packageName}.fileprovider", file)
+                            val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)
                             val intent = Intent(Intent.ACTION_SEND).apply { type = "application/pdf"; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
                             ctx.startActivity(Intent.createChooser(intent, "Share Vet MPR PDF"))
                         } catch (e: Exception) { /* ignore */ }

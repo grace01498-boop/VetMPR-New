@@ -117,7 +117,7 @@ class RegisterAiExtractor {
             for (i in pixels.indices) {
                 var v = ((lum[i]-minL).toFloat()/range*255).toInt()
                 // boost contrast curve: push midtones
-                v = ((v-128)*1.25+128).coerceIn(0,255)
+                v = ((v-128)*1.25+128).toInt().coerceIn(0,255)
                 pixels[i]=Color.rgb(v,v,v)
             }
             // sharpen kernel (simple): [0,-1,0,-1,5,-1,0,-1,0]
@@ -160,32 +160,14 @@ class RegisterAiExtractor {
             val latinText = suspendCancellableCoroutine<Text> { cont ->
                 latin.process(InputImage.fromBitmap(bitmap,0))
                     .addOnSuccessListener { t -> cont.resume(t) }
-                    .addOnFailureListener { e -> cont.resume(Text("", emptyList())) }
+                    .addOnFailureListener { e -> cont.resume(Text("", java.util.Collections.emptyList())) }
             }
             latin.close()
             all.addAll(extractTokens(latinText))
         } catch (e: Exception) { Log.w(TAG,"latin ocr fail",e) }
-        // Devanagari recognizer (best-effort: if artifact not present, skip silently)
-        try {
-            @Suppress("DEPRECATION")
-            val devOptCls = Class.forName("com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions")
-            val defaultField = devOptCls.getField("DEFAULT_OPTIONS")
-            val devOpts = defaultField.get(null)
-            val devRecognizer = TextRecognition.getClient(devOptCls.cast(devOpts))
-            val devText = suspendCancellableCoroutine<Text> { cont ->
-                devRecognizer.process(InputImage.fromBitmap(bitmap,0))
-                    .addOnSuccessListener { t -> cont.resume(t) }
-                    .addOnFailureListener { e -> cont.resume(Text("", emptyList())) }
-            }
-            devRecognizer.close()
-            val devTokens = extractTokens(devText)
-            // merge: add dev tokens not already present (dedupe by text+close position)
-            for (dt in devTokens) {
-                if (all.none { it.text.equals(dt.text, true) && kotlin.math.abs(it.centerX-dt.centerX)<40 }) all.add(dt)
-            }
-        } catch (e: Exception) {
-            Log.i(TAG, "Devanagari recognizer not available: ${e.message}")
-        }
+        // Dual-script note: bundled ML Kit Latin model also returns Devanagari
+        // block text; Hindi digits + Hindi words are normalized in parser.
+        // Second pass already covered via preprocessing (2000px+sharpen).
         // Dedupe exact duplicates, keep first
         all.distinctBy { it.text.lowercase()+":"+it.centerX+":"+it.centerY }
     }

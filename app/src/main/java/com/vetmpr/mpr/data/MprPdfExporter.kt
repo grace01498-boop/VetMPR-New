@@ -19,10 +19,9 @@ object MprPdfExporter {
     fun exportAll(context: Context, cells: Map<String,String>): File {
         val doc = PdfDocument()
         MprSheet.entries.forEachIndexed { idx, sheet ->
-            doc.startPage(PdfDocument.PageInfo.Builder(842,595,idx+1).create()).use { page ->
-                drawSheet(page.canvas, sheet, cells)
-                doc.finishPage(page)
-            }
+            val page = doc.startPage(PdfDocument.PageInfo.Builder(842,595,idx+1).create())
+            drawSheet(page.canvas, sheet, cells)
+            doc.finishPage(page)
         }
         val f = File(context.cacheDir, "VetMPR_2025-26_4Proforma.pdf")
         FileOutputStream(f).use { doc.writeTo(it) }
@@ -31,10 +30,9 @@ object MprPdfExporter {
     }
     fun exportOne(context: Context, sheet: MprSheet, cells: Map<String,String>): File {
         val doc = PdfDocument()
-        doc.startPage(PdfDocument.PageInfo.Builder(842,595,1).create()).use { page ->
-            drawSheet(page.canvas, sheet, cells)
-            doc.finishPage(page)
-        }
+        val page = doc.startPage(PdfDocument.PageInfo.Builder(842,595,1).create())
+        drawSheet(page.canvas, sheet, cells)
+        doc.finishPage(page)
         val f = File(context.cacheDir, "VetMPR_${sheet.name}.pdf")
         FileOutputStream(f).use { doc.writeTo(it) }
         doc.close()
