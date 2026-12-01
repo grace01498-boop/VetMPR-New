@@ -76,121 +76,145 @@ object MprCalculator {
         val m = editableCells.toMutableMap()
 
         fun num(id: String): Double = m[id]?.trim()?.toDoubleOrNull() ?: 0.0
+        fun has(id: String): Boolean = !m[id].isNullOrBlank()
+        fun anyHas(ids: List<String>): Boolean = ids.any { has(it) }
+        // Auto cells are deterministic totals. v1.2: leave them EMPTY (absent)
+        // until at least one component is present, so a blank form shows
+        // blank totals instead of "0" and totals never tick a value without real data.
         fun setNum(id: String, value: Double) {
             m[id] = formatNum(value)
         }
+        fun setIf(id: String, present: Boolean, value: Double) {
+            if (present) m[id] = formatNum(value) else m.remove(id)
+        }
 
-        // ==================== SHEET 1 ====================
+        // ==================== SHEET 1 — TREATMENT ====================
+        // Photo ground truth (blank Treatment proforma):
+        //  Sec1: A1 = sum(Cattle..Other c0..c6); A2=Dosing(c8) A3=Dusting(c10)
+        //        Total During M = A1+A2+A3 -> c12
+        //        Total Upto Last M = B3 -> c13 (typed)
+        //        Total Upto This M = A1+A2+A3+B3 -> c14  (only if c13 present)
+        //        Male Total = SC+ST+OTH -> c18; Female Total -> c22; Grand = c18+c22 -> c23
         fun calcTreatOne(prefix: String) {
-            var a1 = 0.0
-            for (i in 0..6) a1 += num("${prefix}_c$i")
-            setNum("${prefix}_c7", a1)
+            val speciesIds = (0..6).map { "${prefix}_c$it" }
+            val hasSpecies = anyHas(speciesIds)
+            val a1 = speciesIds.sumOf { num(it) }
+            setIf("${prefix}_c7", hasSpecies, a1)                       // A1 Total During Month (species)
+            val hasAdm = anyHas(listOf("${prefix}_c8", "${prefix}_c10")) // A2/A3 typed
             val totDm = a1 + num("${prefix}_c8") + num("${prefix}_c10")
-            setNum("${prefix}_c12", totDm)
-            setNum("${prefix}_c14", totDm + num("${prefix}_c13"))
-            val mTot = num("${prefix}_c15") + num("${prefix}_c16") + num("${prefix}_c17")
-            val fTot = num("${prefix}_c19") + num("${prefix}_c20") + num("${prefix}_c21")
-            setNum("${prefix}_c18", mTot)
-            setNum("${prefix}_c22", fTot)
-            setNum("${prefix}_c23", mTot + fTot)
+            setIf("${prefix}_c12", hasSpecies || hasAdm, totDm)          // A1+A2+A3
+            // B3 (c13) is typed; Upto This Month only when B3 is typed!
+            setIf("${prefix}_c14", (hasSpecies || hasAdm) && has("${prefix}_c13"), totDm + num("${prefix}_c13"))
+            val mIds = listOf("${prefix}_c15", "${prefix}_c16", "${prefix}_c17")
+            val fIds = listOf("${prefix}_c19", "${prefix}_c20", "${prefix}_c21")
+            val mTot = mIds.sumOf { num(it) }
+            val fTot = fIds.sumOf { num(it) }
+            setIf("${prefix}_c18", anyHas(mIds), mTot)
+            setIf("${prefix}_c22", anyHas(fIds), fTot)
+            setIf("${prefix}_c23", anyHas(mIds) || anyHas(fIds), mTot + fTot)
         }
 
         calcTreatOne("s1_t1")
         for (r in 1..5) calcTreatOne("s1_t2_r$r")
         listOf("tgt", "cdm", "cum").forEach { k ->
-            var s = 0.0
-            for (r in 1..5) s += num("s1_t2_r${r}_$k")
-            setNum("s1_t2_tot_$k", s)
+            val ids = (1..5).map { "s1_t2_r$it_$k" }
+            setIf("s1_t2_tot_$k", anyHas(ids), ids.sumOf { num(it) })
         }
         for (c in 0 until 24) {
-            var s = 0.0
-            for (r in 1..5) s += num("s1_t2_r${r}_c$c")
-            setNum("s1_t2_tot_c$c", s)
+            val ids = (1..5).map { "s1_t2_r$it_c$c" }
+            setIf("s1_t2_tot_c$c", anyHas(ids), ids.sumOf { num(it) })
         }
 
         for (r in 1..4) {
-            var sp = 0.0
-            for (c in 0..6) sp += num("s1_t3_r${r}_c$c")
-            setNum("s1_t3_r${r}_c7", sp)
-            setNum("s1_t3_r${r}_c9", sp + num("s1_t3_r${r}_c8"))
-            val mTot = num("s1_t3_r${r}_c10") + num("s1_t3_r${r}_c11") + num("s1_t3_r${r}_c12")
-            val fTot = num("s1_t3_r${r}_c14") + num("s1_t3_r${r}_c15") + num("s1_t3_r${r}_c16")
-            setNum("s1_t3_r${r}_c13", mTot)
-            setNum("s1_t3_r${r}_c17", fTot)
-            setNum("s1_t3_r${r}_c18", mTot + fTot)
+            val spIds = (0..6).map { "s1_t3_r${r}_c$it" }
+            val sp = spIds.sumOf { num(it) }
+            setIf("s1_t3_r${r}_c7", anyHas(spIds), sp)
+            setIf("s1_t3_r${r}_c9", anyHas(spIds) && has("s1_t3_r${r}_c8"), sp + num("s1_t3_r${r}_c8"))
+            val mIds = listOf("s1_t3_r${r}_c10", "s1_t3_r${r}_c11", "s1_t3_r${r}_c12")
+            val fIds = listOf("s1_t3_r${r}_c14", "s1_t3_r${r}_c15", "s1_t3_r${r}_c16")
+            val mTot = mIds.sumOf { num(it) }
+            val fTot = fIds.sumOf { num(it) }
+            setIf("s1_t3_r${r}_c13", anyHas(mIds), mTot)
+            setIf("s1_t3_r${r}_c17", anyHas(fIds), fTot)
+            setIf("s1_t3_r${r}_c18", anyHas(mIds) || anyHas(fIds), mTot + fTot)
         }
         listOf("mort", "morb").forEach { k ->
-            var s = 0.0
-            for (r in 1..4) s += num("s1_t3_r${r}_$k")
-            setNum("s1_t3_tot_$k", s)
+            val ids = (1..4).map { "s1_t3_r$it_$k" }
+            setIf("s1_t3_tot_$k", anyHas(ids), ids.sumOf { num(it) })
         }
         for (c in 0 until 19) {
-            var s = 0.0
-            for (r in 1..4) s += num("s1_t3_r${r}_c$c")
-            setNum("s1_t3_tot_c$c", s)
+            val ids = (1..4).map { "s1_t3_r$it_c$c" }
+            setIf("s1_t3_tot_c$c", anyHas(ids), ids.sumOf { num(it) })
         }
 
+        // Section 4 fees: Totals c7/c8 and UPTO THIS MONTH row r3 only when present.
         for (r in 1..2) {
-            setNum("s1_t4_r${r}_c7", num("s1_t4_r${r}_c1") + num("s1_t4_r${r}_c3") + num("s1_t4_r${r}_c5"))
-            setNum("s1_t4_r${r}_c8", num("s1_t4_r${r}_c2") + num("s1_t4_r${r}_c4") + num("s1_t4_r${r}_c6"))
+            val chgIds = listOf("s1_t4_r${r}_c1", "s1_t4_r${r}_c3", "s1_t4_r${r}_c5")
+            val notIds = listOf("s1_t4_r${r}_c2", "s1_t4_r${r}_c4", "s1_t4_r${r}_c6")
+            setIf("s1_t4_r${r}_c7", anyHas(chgIds), chgIds.sumOf { num(it) })
+            setIf("s1_t4_r${r}_c8", anyHas(notIds), notIds.sumOf { num(it) })
         }
         for (c in 1..8) {
-            setNum("s1_t4_r3_c$c", num("s1_t4_r1_c$c") + num("s1_t4_r2_c$c"))
+            val ids = listOf("s1_t4_r1_c$c", "s1_t4_r2_c$c")
+            setIf("s1_t4_r3_c$c", anyHas(ids), ids.sumOf { num(it) })
         }
 
         // ==================== SHEET 2 (SEX SORTED) ====================
         for (r in 0..11) {
             if (r == 5 || r == 11) continue
-            var cow = 0.0
-            for (c in 1..10) cow += num("s2_r${r}_c$c")
-            setNum("s2_r${r}_c11", cow)
-            val buff = num("s2_r${r}_c12") + num("s2_r${r}_c13")
-            setNum("s2_r${r}_c14", buff)
+            val cowIds = (1..10).map { "s2_r${r}_c$it" }
+            val cow = cowIds.sumOf { num(it) }
+            setIf("s2_r${r}_c11", anyHas(cowIds), cow)
+            val buffIds = listOf("s2_r${r}_c12", "s2_r${r}_c13")
+            val buff = buffIds.sumOf { num(it) }
+            setIf("s2_r${r}_c14", anyHas(buffIds), buff)
             val gt = cow + buff
-            setNum("s2_r${r}_c15", gt)
-            setNum("s2_r${r}_c17", gt + num("s2_r${r}_c16"))
+            setIf("s2_r${r}_c15", anyHas(cowIds) || anyHas(buffIds), gt)
+            setIf("s2_r${r}_c17", (anyHas(cowIds) || anyHas(buffIds)) && has("s2_r${r}_c16"), gt + num("s2_r${r}_c16"))
         }
         for (c in 1..17) {
-            setNum("s2_r5_c$c", num("s2_r3_c$c") + num("s2_r4_c$c"))
-            setNum(
-                "s2_r11_c$c",
-                num("s2_r6_c$c") + num("s2_r7_c$c") + num("s2_r8_c$c") - num("s2_r9_c$c") - num("s2_r10_c$c")
-            )
+            setIf("s2_r5_c$c", anyHas(listOf("s2_r3_c$c", "s2_r4_c$c")), num("s2_r3_c$c") + num("s2_r4_c$c"))
+            val netIds = listOf("s2_r6_c$c", "s2_r7_c$c", "s2_r8_c$c", "s2_r9_c$c", "s2_r10_c$c")
+            setIf("s2_r11_c$c", anyHas(netIds), num("s2_r6_c$c") + num("s2_r7_c$c") + num("s2_r8_c$c") - num("s2_r9_c$c") - num("s2_r10_c$c"))
         }
-        setNum("s2_f2_dm", num("s2_f1_dm") * 70.0)
-        setNum("s2_f2_um", num("s2_f1_um") * 70.0)
-        setNum("s2_f4_dm", num("s2_f3_dm") * 10.0)
-        setNum("s2_f4_um", num("s2_f3_um") * 10.0)
+        setIf("s2_f2_dm", has("s2_f1_dm"), num("s2_f1_dm") * 70.0)
+        setIf("s2_f2_um", has("s2_f1_um"), num("s2_f1_um") * 70.0)
+        setIf("s2_f4_dm", has("s2_f3_dm"), num("s2_f3_dm") * 10.0)
+        setIf("s2_f4_um", has("s2_f3_um"), num("s2_f3_um") * 10.0)
 
         // ==================== SHEET 3 (CONVENTIONAL) ====================
         for (r in 0..9) {
             if (r == 5 || r == 9) continue
-            var cow = 0.0
-            for (c in 1..10) cow += num("s3_r${r}_c$c")
-            setNum("s3_r${r}_c11", cow)
-            val buff = num("s3_r${r}_c12") + num("s3_r${r}_c13")
-            setNum("s3_r${r}_c14", buff)
+            val cowIds = (1..10).map { "s3_r${r}_c$it" }
+            val cow = cowIds.sumOf { num(it) }
+            setIf("s3_r${r}_c11", anyHas(cowIds), cow)
+            val buffIds = listOf("s3_r${r}_c12", "s3_r${r}_c13")
+            val buff = buffIds.sumOf { num(it) }
+            setIf("s3_r${r}_c14", anyHas(buffIds), buff)
             val gt = cow + buff
-            setNum("s3_r${r}_c15", gt)
-            setNum("s3_r${r}_c17", gt + num("s3_r${r}_c16"))
+            setIf("s3_r${r}_c15", anyHas(cowIds) || anyHas(buffIds), gt)
+            setIf("s3_r${r}_c17", (anyHas(cowIds) || anyHas(buffIds)) && has("s3_r${r}_c16"), gt + num("s3_r${r}_c16"))
         }
         for (c in 1..17) {
-            setNum("s3_r5_c$c", num("s3_r3_c$c") + num("s3_r4_c$c"))
-            setNum("s3_r9_c$c", num("s3_r6_c$c") + num("s3_r7_c$c") - num("s3_r8_c$c"))
+            setIf("s3_r5_c$c", anyHas(listOf("s3_r3_c$c", "s3_r4_c$c")), num("s3_r3_c$c") + num("s3_r4_c$c"))
+            val netIds = listOf("s3_r6_c$c", "s3_r7_c$c", "s3_r8_c$c")
+            setIf("s3_r9_c$c", anyHas(netIds), num("s3_r6_c$c") + num("s3_r7_c$c") - num("s3_r8_c$c"))
         }
-        setNum("s3_f2_dm", num("s3_f1_dm") * 50.0)
-        setNum("s3_f2_um", num("s3_f1_um") * 50.0)
-        setNum("s3_f4_dm", num("s3_f3_dm") * 10.0)
-        setNum("s3_f4_um", num("s3_f3_um") * 10.0)
+        setIf("s3_f2_dm", has("s3_f1_dm"), num("s3_f1_dm") * 50.0)
+        setIf("s3_f2_um", has("s3_f1_um"), num("s3_f1_um") * 50.0)
+        setIf("s3_f4_dm", has("s3_f3_dm"), num("s3_f3_dm") * 10.0)
+        setIf("s3_f4_um", has("s3_f3_um"), num("s3_f3_um") * 10.0)
 
         // Beneficiaries for Sheets 2 & 3
         listOf("s2", "s3").forEach { p ->
             for (g in 0..1) {
-                setNum("${p}_ben_${g}_c3", num("${p}_ben_${g}_c0") + num("${p}_ben_${g}_c1") + num("${p}_ben_${g}_c2"))
-                setNum("${p}_ben_${g}_c7", num("${p}_ben_${g}_c4") + num("${p}_ben_${g}_c5") + num("${p}_ben_${g}_c6"))
+                val mIds2 = listOf("${p}_ben_${g}_c0", "${p}_ben_${g}_c1", "${p}_ben_${g}_c2")
+                val fIds2 = listOf("${p}_ben_${g}_c4", "${p}_ben_${g}_c5", "${p}_ben_${g}_c6")
+                setIf("${p}_ben_${g}_c3", anyHas(mIds2), mIds2.sumOf { num(it) })
+                setIf("${p}_ben_${g}_c7", anyHas(fIds2), fIds2.sumOf { num(it) })
             }
             for (c in 0..7) {
-                setNum("${p}_ben_2_c$c", num("${p}_ben_0_c$c") + num("${p}_ben_1_c$c"))
+                setIf("${p}_ben_2_c$c", anyHas(listOf("${p}_ben_0_c$c", "${p}_ben_1_c$c")), num("${p}_ben_0_c$c") + num("${p}_ben_1_c$c"))
             }
         }
 
@@ -201,39 +225,40 @@ object MprCalculator {
             add("s4_out")
         }
         s4Prefixes.forEach { p ->
-            var vacTot = 0.0
-            for (c in 2..22) vacTot += num("${p}_c$c")
-            setNum("${p}_c23", vacTot)
-            val mTot = num("${p}_c24") + num("${p}_c25") + num("${p}_c26")
-            val fTot = num("${p}_c28") + num("${p}_c29") + num("${p}_c30")
-            setNum("${p}_c27", mTot)
-            setNum("${p}_c31", fTot)
-            setNum("${p}_c32", mTot + fTot)
+            val vacIds = (2..22).map { "${p}_c$it" }
+            val vacTot = vacIds.sumOf { num(it) }
+            setIf("${p}_c23", anyHas(vacIds), vacTot)
+            val mIds = listOf("${p}_c24", "${p}_c25", "${p}_c26")
+            val fIds = listOf("${p}_c28", "${p}_c29", "${p}_c30")
+            val mTot = mIds.sumOf { num(it) }
+            val fTot = fIds.sumOf { num(it) }
+            setIf("${p}_c27", anyHas(mIds), mTot)
+            setIf("${p}_c31", anyHas(fIds), fTot)
+            setIf("${p}_c32", anyHas(mIds) || anyHas(fIds), mTot + fTot)
         }
-        // Also compute row totals for s4_tot_lm if user entered individual vaccine/farmer columns
         run {
-            var vacLm = 0.0
-            for (c in 2..22) vacLm += num("s4_tot_lm_c$c")
-            setNum("s4_tot_lm_c23", vacLm)
-            val mLm = num("s4_tot_lm_c24") + num("s4_tot_lm_c25") + num("s4_tot_lm_c26")
-            val fLm = num("s4_tot_lm_c28") + num("s4_tot_lm_c29") + num("s4_tot_lm_c30")
-            setNum("s4_tot_lm_c27", mLm)
-            setNum("s4_tot_lm_c31", fLm)
-            setNum("s4_tot_lm_c32", mLm + fLm)
+            val vacLmIds = (2..22).map { "s4_tot_lm_c$it" }
+            val vacLm = vacLmIds.sumOf { num(it) }
+            setIf("s4_tot_lm_c23", anyHas(vacLmIds), vacLm)
+            val mIds = listOf("s4_tot_lm_c24", "s4_tot_lm_c25", "s4_tot_lm_c26")
+            val fIds = listOf("s4_tot_lm_c28", "s4_tot_lm_c29", "s4_tot_lm_c30")
+            val mTot = mIds.sumOf { num(it) }
+            val fTot = fIds.sumOf { num(it) }
+            setIf("s4_tot_lm_c27", anyHas(mIds), mTot)
+            setIf("s4_tot_lm_c31", anyHas(fIds), fTot)
+            setIf("s4_tot_lm_c32", anyHas(mIds) || anyHas(fIds), mTot + fTot)
         }
 
         for (c in 2..32) {
-            var dm = 0.0
-            s4Prefixes.forEach { p -> dm += num("${p}_c$c") }
-            setNum("s4_tot_dm_c$c", dm)
-            setNum("s4_tot_tm_c$c", dm + num("s4_tot_lm_c$c"))
+            val ids = s4Prefixes.map { "${it}_c$c" }
+            val dm = ids.sumOf { num(it) }
+            setIf("s4_tot_dm_c$c", anyHas(ids), dm)
+            setIf("s4_tot_tm_c$c", anyHas(ids) && has("s4_tot_lm_c$c"), dm + num("s4_tot_lm_c$c"))
         }
 
         for (c in 2..23) {
-            setNum(
-                "s4_st5_c$c",
-                num("s4_st0_c$c") + num("s4_st1_c$c") + num("s4_st2_c$c") - num("s4_st3_c$c") - num("s4_st4_c$c")
-            )
+            val ids = listOf("s4_st0_c$c", "s4_st1_c$c", "s4_st2_c$c", "s4_st3_c$c", "s4_st4_c$c")
+            setIf("s4_st5_c$c", anyHas(ids), num("s4_st0_c$c") + num("s4_st1_c$c") + num("s4_st2_c$c") - num("s4_st3_c$c") - num("s4_st4_c$c"))
         }
 
         return m

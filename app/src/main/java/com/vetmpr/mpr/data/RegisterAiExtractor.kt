@@ -52,8 +52,13 @@ class RegisterAiExtractor {
                     val enhanced = enhance(bmp)
                     val tokens = runOcrDual(enhanced)
                     val text = tokens.joinToString(" ") { it.text }
-                    // If dual OCR returned no tokens, fall back to plain Latin text
-                    val pageText = if (tokens.isNotEmpty()) text else runOcrText(enhanced)
+                    // v1.2: printed forms read best at two scales. Keep tokens
+                    // from enhanced (2400px) for coordinates, but also run plain
+                    // OCR on the ORIGINAL bitmap and merge its text so small
+                    // print missed at one scale is not lost.
+                    val fallbackText = try { runOcrText(bmp) } catch (e: Exception) { "" }
+                    val mergedText = (text + " " + fallbackText).trim()
+                    val pageText = if (mergedText.isNotEmpty()) mergedText else runOcrText(enhanced)
                     if (photoIndex > 0) allTextBuilder.append("\n--- Page ${photoIndex+1} ---\n")
                     allTextBuilder.append(pageText).append("\n")
                     // offset Y per page for layout (each page separate - keep Y as-is)
@@ -91,8 +96,9 @@ class RegisterAiExtractor {
     // ---------- Preprocessing (expert image prep) ----------
     private fun enhance(src: Bitmap): Bitmap {
         var bmp = src
-        // 1) upscale / downscale to ~2000px long edge for OCR
-        val target = 2000
+        // v1.2: crop white margins (printed A4 grid) then 2400px for small print
+        bmp = cropMargins(bmp)
+        val target = 2400
         val maxSide = maxOf(bmp.width, bmp.height)
         if (maxSide > 0) {
             if (maxSide != target) {
@@ -136,6 +142,76 @@ class RegisterAiExtractor {
         } catch (e: Exception) {
             Log.w(TAG, "enhance failed, fallback to scaled", e)
             bmp
+        }
+    }
+
+    // Trim near-white margins so the printed grid fills the OCR frame.
+    private fun cropMargins(src: Bitmap): Bitmap {
+        try {
+            val w = src.width; val h = src.height
+            if (w < 40 || h < 40) return src
+            val px = IntArray(w * h)
+            src.getPixels(px, 0, w, 0, 0, w, h)
+            fun rowIsWhite(y: Int): Boolean {
+                var dark = 0
+                for (x in 0 until w step 4) {
+                    val c = px[y * w + x]
+                    val l = (Color.red(c) + Color.green(c) + Color.blue(c)) / 3
+                    if (l < 245) dark++
+                }
+                return dark == 0
+            }
+            fun colIsWhite(x: Int): Boolean {
+                var dark = 0
+                for (y in 0 until h step 4) {
+                    val c = px[y * w + x]
+                    val l = (Color.red(c) + Color.green(c) + Color.blue(c)) / 3
+                    if (l < 245) dark++
+                }
+                return dark == 0
+            }
+            var top = 0; var bottom = h - 1; var left = 0; var right = w - 1
+            val maxTrim = (minOf(w, h) * 0.12).toInt()
+            while (top < bottom && top < maxTrim && rowIsWhite(top)) top++
+            while (bottom > top && (h - 1 - bottom) < maxTrim && rowIsWhite(bottom)) bottom--
+            while (left < right && left < maxTrim && colIsWhite(left)) left++
+            while (right > left && (w - 1 - right) < maxTrim && colIsWhite(right)) right--
+            if (right - left < w * 0.6 || bottom - top < h * 0.6) return src
+            return Bitmap.createBitmap(src, left, top, right - left + 1, bottom - top + 1)
+        } catch (e: Exception) {
+            return src
+        }
+    }
+
+    // Header labels that must never become data values (printed proforma).
+    private fun isBlockedLabel(raw: String): Boolean {
+        val t = raw.trim().lowercase().removeSurrounding("(", ")").trim()
+        if (t in setOf("a1","a2","a3","b1","b2","b3","sc","st","oth","sno","no","month",
+            "dn/date","dn","date","total","grand","m+f","m","f","sno.","1.","2.","3.","4.","5.",
+            "s1","s2","s3","s4","rs","rs.","(in rs)","q1","q2")) return true
+        if (Regex("^[a-b][1-3]$").matches(t)) return true
+        if (t.contains("2025") && (t.contains("2026") || t.contains("-"))) return true
+        return false
+    }
+
+    // Fuzzy printed-header match: OCR of small caps often drops/duplicates letters.
+    private fun canonicalWord(w: String): String {
+        val t = w.trim().lowercase()
+        fun hit(vararg keys: String): Boolean = keys.any { t == it || t.startsWith(it) || (it.length >= 4 && t.contains(it)) }
+        return when {
+            hit("cattle","catte") -> "cattle"
+            hit("buffalo","buffaio","buff") -> "buffalo"
+            hit("sheep","shep") -> "sheep"
+            hit("goat","goat") -> "goat"
+            hit("equine","equin") -> "equine"
+            hit("camel") -> "camel"
+            hit("dosing","do sing","doss") -> "dosing"
+            hit("dusting","dustin") -> "dusting"
+            hit("farmers","farmer") -> "farmers"
+            hit("benefitted","benefited","benefit") -> "benefitted"
+            hit("during") -> "during"
+            hit("upto","up to","u pto") -> "upto"
+            else -> t
         }
     }
 
@@ -220,18 +296,26 @@ class RegisterAiExtractor {
         // Find header tokens (vertical header row heuristic: headers share similar Y)
         // Group tokens by Y rows (tolerance 30px) - header row is one with most header matches
         val headerTokens = mutableListOf<Pair<Token,String>>()
-        // Treatment
+        // Treatment (fuzzy canonical mapping so OCR "Camels/Cattle" plurals match)
         for ((i, tok) in tokens.withIndex()) {
             val t = low[i]
-            treatHeaders[t]?.let { headerTokens.add(tok to it) }
+            val direct = treatHeaders[t]
+            val fuzzy = when (canonicalWord(t)) {
+                "cattle" -> "s1_t1_c0"
+                "buffalo" -> "s1_t1_c1"
+                "sheep" -> "s1_t1_c2"
+                "goat" -> "s1_t1_c3"
+                "equine" -> "s1_t1_c4"
+                "camel" -> "s1_t1_c5"
+                else -> null
+            }
+            (direct ?: fuzzy)?.let { headerTokens.add(tok to it) }
         }
         // For each number token, find nearest header below/above in same row band
         // Simpler: number is in row BELOW header if header Y < number Y and |dy| < 300 and x distance minimal
         // If no position, fallback to keyword proximity handled by text parser anyway.
-        val numbers = tokens.mapIndexed { idx, tok ->
-            val raw = normalizeTokenNumber(tok.text)
-            idx to (tok to raw)
-        }.filter { it.second.second != null }
+        val numbers = tokens.mapIndexed { idx, tok -> idx to (tok to normalizeTokenNumber(tok.text)) }
+            .filter { !isBlockedLabel(it.second.first.text) && it.second.second != null }
 
         // Sheet detect from full text
         val sheet = detectSheet(normalize(fullText))
@@ -250,12 +334,13 @@ class RegisterAiExtractor {
                     // nearest species header by x-center
                     val cand = headerTokens.filter { it.second.startsWith("s1_") }
                         .minWithOrNull(compareBy { kotlin.math.abs(it.first.centerX - numTok.centerX) })
-                    // only assign if header exists and header Y is above number (or close row)
-                    if (cand!=null && kotlin.math.abs(cand.first.centerY - numTok.centerY) < 400) {
+                    // v1.2: data sits BELOW its header and in the same column.
+                    if (cand != null) {
                         val dy = numTok.centerY - cand.first.centerY
-                        if (dy > -60) { // number below or same row as header
+                        val dx = kotlin.math.abs(cand.first.centerX - numTok.centerX)
+                        if (dy > 20 && dy < 600 && dx < 250) {
                             val id = cand.second
-                            if (!MprCalculator.isReadOnlyId(id)) cells[id]=sNum
+                            if (!MprCalculator.isReadOnlyId(id)) cells[id] = sNum
                         }
                     }
                 }
@@ -274,9 +359,12 @@ class RegisterAiExtractor {
                         st.contains("camp")||st.contains("शिविर") -> "c1"
                         else -> "r1"
                     }
-                    if (bestHdr!=null && bestDist < 400) {
-                        val id = "s4_${row}_${bestHdr.second}"
-                        if (!MprCalculator.isReadOnlyId(id)) cells[id]=sNum
+                    if (bestHdr != null && bestDist < 250) {
+                        val dy = numTok.centerY - bestHdr.first.centerY
+                        if (dy > 20 && dy < 600) {
+                            val id = "s4_${row}_${bestHdr.second}"
+                            if (!MprCalculator.isReadOnlyId(id)) cells[id] = sNum
+                        }
                     }
                 }
                 SheetKind.SEX_SORTED, SheetKind.CONVENTIONAL -> {
@@ -288,9 +376,12 @@ class RegisterAiExtractor {
                         val d = kotlin.math.abs(tok.centerX - numTok.centerX)
                         if (d < bestDist) { bestDist=d; bestHdr = tok to col }
                     }
-                    if (bestHdr!=null && bestDist < 400) {
-                        val id = "${prefix}_r0_${bestHdr.second}"
-                        if (!MprCalculator.isReadOnlyId(id)) cells[id]=sNum
+                    if (bestHdr != null && bestDist < 250) {
+                        val dy = numTok.centerY - bestHdr.first.centerY
+                        if (dy > 20 && dy < 600) {
+                            val id = "${prefix}_r0_${bestHdr.second}"
+                            if (!MprCalculator.isReadOnlyId(id)) cells[id] = sNum
+                        }
                     }
                 }
                 SheetKind.UNKNOWN -> { /* let text parser handle */ }
@@ -300,28 +391,37 @@ class RegisterAiExtractor {
     }
 
     private fun normalizeTokenNumber(raw: String): String? {
-        // Devanagari digits + spaces/commas
+        // v1.2 strict: header labels (A1/B1/B3/SC...), years and words are NEVER numbers.
+        if (isBlockedLabel(raw)) return null
         val devMap = mapOf('०' to '0','१' to '1','२' to '2','३' to '3','४' to '4','५' to '5','६' to '6','७' to '7','८' to '8','९' to '9')
         var s = raw.trim().replace(",","").replace(" ","").replace("'","")
         s = s.map { devMap[it] ?: it }.joinToString("")
-        // O->0, l/I/|->1 only if token is numeric-like
-        if (s.matches(Regex("[0-9OoIl|\\.\\+\\-]+"))) {
-            s = s.replace('O','0').replace('o','0').replace('l','1').replace('I','1').replace('|','1')
-            // handle sum "13+6" -> 19
-            if (s.contains("+")) {
-                val parts = s.split("+").mapNotNull { it.toDoubleOrNull() }
-                if (parts.size>=2) return parts.sum().toInt().toString()
-            }
-            if (s.matches(Regex("\\d+(\\.\\d+)?"))) return s.trimEnd('0').trimEnd('.').ifEmpty{"0"}
-            // extract first number inside
-            val m = Regex("\\d+(\\.\\d+)?").find(s)
-            return m?.value
+        // Reject any token containing letters other than OCR-confusion O/l/I (and Devanagari already mapped).
+        var tmp = s
+        if (tmp.matches(Regex("[0-9OoIl|]+"))) {
+            tmp = tmp.replace('O','0').replace('o','0').replace('l','1').replace('I','1').replace('|','1')
         }
-        // token like "25," or "4."
-        val m = Regex("\\d+").find(s)
-        // Only accept if token length <=5 and token is mostly number, to avoid picking years inside words
-        if (s.length<=6 && m!=null) return m.value
-        return null
+        // Multi-value forms: reject "2025-26" style (two year groups).
+        if (tmp.contains("-") || tmp.contains("/")) {
+            if (tmp.count { it == '-' } >= 1 && Regex(".*\\d{4}.*\\d+.*").matches(tmp)) return null
+            if (tmp.contains("/")) return null
+            // single trailing minus ok after stripping
+            tmp = tmp.replace("-","")
+        }
+        // Only digits, optional dot and plus-sum remain allowed.
+        if (!tmp.matches(Regex("[0-9.\\+]+"))) return null
+        if (tmp.contains("+")) {
+            val parts = tmp.split("+").mapNotNull { it.toDoubleOrNull() }
+            if (parts.size < 2) return null
+            return parts.sum().let { if (it % 1.0 == 0.0) it.toInt().toString() else it.toString() }
+        }
+        if (!tmp.matches(Regex("\\d+(\\.\\d+)?"))) return null
+        // 4-digit year alone is a header, not a count (date YYYY handling is elsewhere).
+        if (tmp.length == 4) {
+            val y = tmp.toIntOrNull()
+            if (y != null && y in 1950..2100) return null
+        }
+        return tmp.trimEnd('0').trimEnd('.').ifEmpty { "0" }
     }
 
     // ---------- Local keyword + number parser (shared by OCR text and voice) ----------
@@ -378,20 +478,25 @@ class RegisterAiExtractor {
 
     private fun detectSheet(text: String): SheetKind {
         val t = text.lowercase()
-        val vacc = t.contains("vacc") || t.contains("टीकाकरण") || t.contains("टीका") ||
-            t.contains("vaccine") ||
-            Regex("""\b(hs|bq|fmd|lsd|brucella|ppr|arv|csf)\b""").containsMatchIn(t)
+        // v1.2 order: explicit breeding first, then vaccination explicit title,
+        // then treatment title, THEN bare vaccine codes. This stops the
+        // Treatment Section-4 header (FMD/PPR/BRUCELLA/ARV Only) misrouting
+        // a Treatment photo to Vaccination.
         val sorted = t.contains("sex sorted") || t.contains("sexsorted") || t.contains("sex-sorted") ||
-            t.contains("सॉर्ट") || t.contains("sex sorted semen")
-        val conv = t.contains("conventional") || t.contains("कन्वेंशनल")
-        val treat = t.contains("treat") || t.contains("उपचार")
-        return when {
-            vacc -> SheetKind.VACCINATION
-            sorted -> SheetKind.SEX_SORTED
-            conv -> SheetKind.CONVENTIONAL
-            treat -> SheetKind.TREATMENT
-            else -> SheetKind.UNKNOWN
-        }
+            t.contains("सॉर्ट") || t.contains("sorted semen")
+        val conv = t.contains("conventional") || t.contains("कन्वेंशनल") || t.contains("convention")
+        if (sorted) return SheetKind.SEX_SORTED
+        if (conv) return SheetKind.CONVENTIONAL
+        val vaccTitle = t.contains("vaccin") || t.contains("टीकाकरण") || t.contains("टीका") ||
+            t.contains("vaccine") || t.contains("टीक")
+        if (vaccTitle) return SheetKind.VACCINATION
+        // Treatment title wins over bare vaccine codes (Section 4 trap).
+        val treat = t.contains("treat") || t.contains("treatm") || t.contains("treatme") ||
+            t.contains("उपचार") || t.contains(" pogress") || t.contains("pogress")
+        if (treat) return SheetKind.TREATMENT
+        // Only now allow bare code fallback for vaccination.
+        if (Regex("""\b(hs|bq|fmd|lsd|brucella|ppr|arv|csf)\b""").containsMatchIn(t)) return SheetKind.VACCINATION
+        return SheetKind.UNKNOWN
     }
 
     private fun fillTreatment(text: String, put: (String, String) -> Unit) {
@@ -454,7 +559,19 @@ class RegisterAiExtractor {
         }
     }
 
+    // Count distinct species words in window; >=3 means a HEADER LINE
+    // (e.g. "cattle buffalo sheep goat equine camel other") whose neighbour
+    // numbers are SNO/years, not data — must be skipped on printed proformas.
+    private fun speciesCountIn(word: String): Int {
+        val low = word.lowercase()
+        return listOf("cattle","buffalo","sheep","goat","equine","camel").count { low.contains(it) }
+    }
+
     private fun numberNear(keywords: List<String>, text: String): String? {
+        // v1.2: the English header-line trap — when keyword first occurs inside a
+        // multi-species header row, the nearest number is SNO/2025-26, not a count.
+        // We scan keyword occurrences and reject any whose surrounding window
+        // contains >=3 species words, OR whose number is a year / "-26" fragment.
         val wordNum = hindiNumberWordBefore(keywords, text)
         if (wordNum != null) return wordNum
         val numRegex = Regex("""\d+(?:\.\d+)?""")
@@ -463,15 +580,26 @@ class RegisterAiExtractor {
             while (true) {
                 val idx = text.indexOf(kw, from)
                 if (idx < 0) break
-                val start = maxOf(0, idx - 28)
-                val end = minOf(text.length, idx + kw.length + 28)
+                val start = maxOf(0, idx - 60)
+                val end = minOf(text.length, idx + kw.length + 60)
                 val window = text.substring(start, end)
-                val m = numRegex.findAll(window).minByOrNull { kotlin.math.abs(it.range.first - (idx - start)) }
+                if (speciesCountIn(window) >= 3) { from = idx + kw.length; continue }
+                val tightStart = maxOf(0, idx - 28)
+                val tightEnd = minOf(text.length, idx + kw.length + 28)
+                val tight = text.substring(tightStart, tightEnd)
+                val m = numRegex.findAll(tight).minByOrNull { kotlin.math.abs(it.range.first - (idx - tightStart)) }
                 if (m != null) {
-                    // ignore years 1950-2100 unless date context
                     val v = m.value
                     val iv = v.toIntOrNull()
-                    if (!(iv!=null && iv in 1950..2100 && v.length==4)) return v
+                    // Year guard + "2025-26" fragment guard (digits adjacent to '-').
+                    val absStart = tightStart + m.range.first
+                    val charBefore = if (absStart > 0) text[absStart - 1] else ' '
+                    val charAfter = if (absStart + v.length < text.length) text[absStart + v.length] else ' '
+                    if (charBefore == '-' || charAfter == '-' ) { from = idx + kw.length; continue }
+                    if (iv != null && iv in 1950..2100 && v.length == 4) { from = idx + kw.length; continue }
+                    // Letter-prefixed "A1/B1" style is not data (handled by blocklist upstream).
+                    if (charBefore.isLetter()) { from = idx + kw.length; continue }
+                    return v
                 }
                 from = idx + kw.length
             }
