@@ -1,12 +1,15 @@
 package com.vetmpr.mpr.data
 
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.util.Log
 import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.vetmpr.mpr.domain.MprCalculator
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -16,20 +19,24 @@ import kotlin.coroutines.resumeWithException
 
 data class RegisterExtractionOutput(
     val detectedSheet: String,
-    val extractedCells: Map<String, String>
+    val extractedCells: Map<String, String>,
+    val recognizedText: String = "",
+    val rawElements: List<Token> = emptyList()
+)
+
+/** One OCR token with layout position (Expert reader). */
+data class Token(
+    val text: String,
+    val centerX: Int,
+    val centerY: Int,
+    val width: Int,
+    val height: Int
 )
 
 /**
  * NEW APP scanner: fully ON-DEVICE. No Gemini, no Firebase, no API key,
- * no internet. Photos are read with ML Kit Text Recognition (Latin model,
- * bundled with the app), then a local keyword + number parser maps the
- * numbers to the right sheet's cell IDs (s1_* Treatment, s2_* Sex Sorted,
- * s3_* Conventional, s4_* Vaccination). Voice transcripts go through the
- * same local parser.
- *
- * Limitation (stated honestly): on-device OCR reads printed/clear text
- * best; handwritten Hindi pages may need the user to verify/edit cells
- * after filling — every cell stays editable.
+ * no internet. Expert reader: preprocessing + dual-script OCR + layout-aware
+ * column mapping + digit normalization + review-before-fill.
  */
 class RegisterAiExtractor {
 
@@ -38,19 +45,31 @@ class RegisterAiExtractor {
             return Result.failure(IllegalArgumentException("Pehle photo chunein ya camera se photo kheenchein."))
         }
         return try {
-            val allText = withTimeout(120_000L) {
-                val sb = StringBuilder()
-                for (bmp in photos) {
-                    sb.append(runOcr(downscale(bmp))).append("\n")
+            val result = withTimeout(120_000L) {
+                val allTextBuilder = StringBuilder()
+                val allTokens = mutableListOf<Token>()
+                for ((photoIndex, bmp) in photos.withIndex()) {
+                    val enhanced = enhance(bmp)
+                    val tokens = runOcrDual(enhanced)
+                    val text = tokens.joinToString(" ") { it.text }
+                    // If dual OCR returned no tokens, fall back to plain Latin text
+                    val pageText = if (tokens.isNotEmpty()) text else runOcrText(enhanced)
+                    if (photoIndex > 0) allTextBuilder.append("\n--- Page ${photoIndex+1} ---\n")
+                    allTextBuilder.append(pageText).append("\n")
+                    // offset Y per page for layout (each page separate - keep Y as-is)
+                    allTokens.addAll(tokens)
                 }
-                sb.toString()
+                val allText = allTextBuilder.toString()
+                // Layout-aware parse first (uses tokens), fallback to text parse
+                val layoutCells = parseLayoutAware(allTokens, allText)
+                val textParsed = parseTextToCells(allText)
+                val merged = LinkedHashMap<String,String>()
+                merged.putAll(textParsed.extractedCells)
+                // layout-aware overrides/extends
+                layoutCells.forEach { (k,v) -> merged[k]=v }
+                RegisterExtractionOutput(textParsed.detectedSheet, merged, allText, allTokens)
             }
-            val parsed = parseTextToCells(allText)
-            if (parsed.extractedCells.isEmpty()) {
-                Result.success(parsed)
-            } else {
-                Result.success(parsed)
-            }
+            if (result.extractedCells.isEmpty()) Result.success(result) else Result.success(result)
         } catch (e: CancellationException) { throw e }
         catch (e: TimeoutCancellationException) {
             Result.failure(IllegalStateException("Photo padhne mein samay laga — saaf photo ke saath phir try karein."))
@@ -65,24 +84,262 @@ class RegisterAiExtractor {
         if (spoken.isEmpty()) {
             return Result.failure(IllegalArgumentException("Pehle mic dabakar kuch bole — jaise \"Treatment mein 25 gay, 4 bhains\"."))
         }
-        return Result.success(parseTextToCells(spoken))
+        val parsed = parseTextToCells(spoken)
+        return Result.success(parsed.copy(recognizedText = spoken))
     }
 
-    private suspend fun runOcr(bitmap: Bitmap): String = withContext(kotlinx.coroutines.Dispatchers.Default) {
+    // ---------- Preprocessing (expert image prep) ----------
+    private fun enhance(src: Bitmap): Bitmap {
+        var bmp = src
+        // 1) upscale / downscale to ~2000px long edge for OCR
+        val target = 2000
+        val maxSide = maxOf(bmp.width, bmp.height)
+        if (maxSide > 0) {
+            if (maxSide != target) {
+                val ratio = target.toFloat() / maxSide
+                bmp = Bitmap.createScaledBitmap(bmp, (bmp.width*ratio).toInt().coerceAtLeast(1), (bmp.height*ratio).toInt().coerceAtLeast(1), true)
+            }
+        }
+        // 2) grayscale + contrast stretch + mild sharpen
+        return try {
+            val w = bmp.width; val h = bmp.height
+            val pixels = IntArray(w*h)
+            bmp.getPixels(pixels, 0, w, 0, 0, w, h)
+            // compute min/max luminance for contrast stretch
+            var minL = 255; var maxL = 0
+            val lum = IntArray(w*h)
+            for (i in pixels.indices) {
+                val p = pixels[i]
+                val l = (0.299*Color.red(p) + 0.587*Color.green(p) + 0.114*Color.blue(p)).toInt()
+                lum[i]=l; if(l<minL)minL=l; if(l>maxL)maxL=l
+            }
+            val range = (maxL-minL).coerceAtLeast(1)
+            for (i in pixels.indices) {
+                var v = ((lum[i]-minL).toFloat()/range*255).toInt()
+                // boost contrast curve: push midtones
+                v = ((v-128)*1.25+128).coerceIn(0,255)
+                pixels[i]=Color.rgb(v,v,v)
+            }
+            // sharpen kernel (simple): [0,-1,0,-1,5,-1,0,-1,0]
+            val sharpened = pixels.copyOf()
+            for (y in 1 until h-1) {
+                for (x in 1 until w-1) {
+                    val idx = y*w+x
+                    val center = Color.red(pixels[idx])
+                    val up = Color.red(pixels[idx-w]); val down = Color.red(pixels[idx+w])
+                    val left = Color.red(pixels[idx-1]); val right = Color.red(pixels[idx+1])
+                    val s = (center*5 - up - down - left - right).coerceIn(0,255)
+                    sharpened[idx]=Color.rgb(s,s,s)
+                }
+            }
+            Bitmap.createBitmap(sharpened, w, h, bmp.config ?: Bitmap.Config.ARGB_8888)
+        } catch (e: Exception) {
+            Log.w(TAG, "enhance failed, fallback to scaled", e)
+            bmp
+        }
+    }
+
+    // ---------- Dual-script OCR ----------
+    private suspend fun runOcrText(bitmap: Bitmap): String = withContext(Dispatchers.Default) {
         val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
         val image = InputImage.fromBitmap(bitmap, 0)
-        suspendCancellableCoroutine { cont ->
-            recognizer.process(image)
-                .addOnSuccessListener { text -> cont.resume(text.text) }
-                .addOnFailureListener { err -> cont.resumeWithException(err) }
-        }.also { recognizer.close() }
+        try {
+            suspendCancellableCoroutine { cont ->
+                recognizer.process(image)
+                    .addOnSuccessListener { text -> cont.resume(text.text) }
+                    .addOnFailureListener { err -> cont.resumeWithException(err) }
+            }
+        } finally { recognizer.close() }
     }
 
-    private fun downscale(src: Bitmap, maxDim: Int = 1600): Bitmap {
-        val w = src.width; val h = src.height
-        if (w <= maxDim && h <= maxDim) return src
-        val ratio = maxDim.toFloat() / maxOf(w, h).toFloat()
-        return Bitmap.createScaledBitmap(src, (w * ratio).toInt().coerceAtLeast(1), (h * ratio).toInt().coerceAtLeast(1), true)
+    private suspend fun runOcrDual(bitmap: Bitmap): List<Token> = withContext(Dispatchers.Default) {
+        val all = mutableListOf<Token>()
+        // Latin recognizer with element boxes
+        try {
+            val latin = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+            val latinText = suspendCancellableCoroutine<Text> { cont ->
+                latin.process(InputImage.fromBitmap(bitmap,0))
+                    .addOnSuccessListener { t -> cont.resume(t) }
+                    .addOnFailureListener { e -> cont.resume(Text("", emptyList())) }
+            }
+            latin.close()
+            all.addAll(extractTokens(latinText))
+        } catch (e: Exception) { Log.w(TAG,"latin ocr fail",e) }
+        // Devanagari recognizer (best-effort: if artifact not present, skip silently)
+        try {
+            @Suppress("DEPRECATION")
+            val devOptCls = Class.forName("com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions")
+            val defaultField = devOptCls.getField("DEFAULT_OPTIONS")
+            val devOpts = defaultField.get(null)
+            val devRecognizer = TextRecognition.getClient(devOptCls.cast(devOpts))
+            val devText = suspendCancellableCoroutine<Text> { cont ->
+                devRecognizer.process(InputImage.fromBitmap(bitmap,0))
+                    .addOnSuccessListener { t -> cont.resume(t) }
+                    .addOnFailureListener { e -> cont.resume(Text("", emptyList())) }
+            }
+            devRecognizer.close()
+            val devTokens = extractTokens(devText)
+            // merge: add dev tokens not already present (dedupe by text+close position)
+            for (dt in devTokens) {
+                if (all.none { it.text.equals(dt.text, true) && kotlin.math.abs(it.centerX-dt.centerX)<40 }) all.add(dt)
+            }
+        } catch (e: Exception) {
+            Log.i(TAG, "Devanagari recognizer not available: ${e.message}")
+        }
+        // Dedupe exact duplicates, keep first
+        all.distinctBy { it.text.lowercase()+":"+it.centerX+":"+it.centerY }
+    }
+
+    private fun extractTokens(text: Text): List<Token> {
+        val out = mutableListOf<Token>()
+        try {
+            for (block in text.textBlocks) {
+                for (line in block.lines) {
+                    for (el in line.elements) {
+                        val bb = try { el.boundingBox } catch (e: Exception) { null }
+                        if (bb!=null) {
+                            out.add(Token(el.text, bb.centerX(), bb.centerY(), bb.width(), bb.height()))
+                        } else {
+                            out.add(Token(el.text, 0, 0, 0, 0))
+                        }
+                    }
+                }
+            }
+        } catch (e: Exception) { Log.w(TAG,"extractTokens fail",e) }
+        return out
+    }
+
+    private fun downscale(src: Bitmap, maxDim: Int = 2000): Bitmap { return src }
+
+    // ---------- Layout-aware column mapping ----------
+    private fun parseLayoutAware(tokens: List<Token>, fullText: String): Map<String,String> {
+        if (tokens.isEmpty()) return emptyMap()
+        val cells = LinkedHashMap<String,String>()
+        val low = tokens.map { it.text.lowercase() }
+        // Header map: words to (cellId, headerTokenIndex list)
+        // Treatment species headers
+        val treatHeaders = mapOf(
+            "cattle" to "s1_t1_c0", "cow" to "s1_t1_c0", "गाय" to "s1_t1_c0",
+            "buffalo" to "s1_t1_c1", "buff" to "s1_t1_c1", "भैंस" to "s1_t1_c1", "भैंसा" to "s1_t1_c1",
+            "sheep" to "s1_t1_c2", "भेड़" to "s1_t1_c2",
+            "goat" to "s1_t1_c3", "बकरी" to "s1_t1_c3", "बकरा" to "s1_t1_c3",
+            "equine" to "s1_t1_c4", "horse" to "s1_t1_c4", "घोड़ा" to "s1_t1_c4",
+            "camel" to "s1_t1_c5", "ऊंट" to "s1_t1_c5", "ऊँट" to "s1_t1_c5"
+        )
+        val vaccineHeaders = mapOf(
+            "hs" to "c2", "bq" to "c4", "fmd" to "c6", "brucella" to "c10", "bruc" to "c10",
+            "lsd" to "c12", "et" to "c13", "ppr" to "c16", "arv" to "c18", "csf" to "c21"
+        )
+        val breedHeaders = mapOf(
+            "gir" to "c1", "गिर" to "c1", "rathi" to "c2", "राठी" to "c2", "tharparkar" to "c3",
+            "sahiwal" to "c4", "kankrej" to "c5", "murrah" to "c12", "surti" to "c13"
+        )
+
+        // Find header tokens (vertical header row heuristic: headers share similar Y)
+        // Group tokens by Y rows (tolerance 30px) - header row is one with most header matches
+        val headerTokens = mutableListOf<Pair<Token,String>>()
+        // Treatment
+        for ((i, tok) in tokens.withIndex()) {
+            val t = low[i]
+            treatHeaders[t]?.let { headerTokens.add(tok to it) }
+        }
+        // For each number token, find nearest header below/above in same row band
+        // Simpler: number is in row BELOW header if header Y < number Y and |dy| < 300 and x distance minimal
+        // If no position, fallback to keyword proximity handled by text parser anyway.
+        val numbers = tokens.mapIndexed { idx, tok ->
+            val raw = normalizeTokenNumber(tok.text)
+            idx to (tok to raw)
+        }.filter { it.second.second != null }
+
+        // Sheet detect from full text
+        val sheet = detectSheet(normalize(fullText))
+        for ((numIdx, numPair) in numbers) {
+            val (numTok, numStr) = numPair
+            if (numStr==null) continue
+            // ignore years 1950-2100 unless it's date context (contains / or -)
+            val iv = numStr.toIntOrNull()
+            if (iv!=null && iv in 1950..2100 && !fullText.contains(numStr+"/") ) {
+                // skip standalone year as cell value
+                if (numStr.length==4) continue
+            }
+            val sNum = numStr
+            when (sheet) {
+                SheetKind.TREATMENT -> {
+                    // nearest species header by x-center
+                    val cand = headerTokens.filter { it.second.startsWith("s1_") }
+                        .minWithOrNull(compareBy { kotlin.math.abs(it.first.centerX - numTok.centerX) })
+                    // only assign if header exists and header Y is above number (or close row)
+                    if (cand!=null && kotlin.math.abs(cand.first.centerY - numTok.centerY) < 400) {
+                        val dy = numTok.centerY - cand.first.centerY
+                        if (dy > -60) { // number below or same row as header
+                            val id = cand.second
+                            if (!MprCalculator.isReadOnlyId(id)) cells[id]=sNum
+                        }
+                    }
+                }
+                SheetKind.VACCINATION -> {
+                    // find vaccine header token near
+                    var bestHdr: Pair<Token,String>? = null; var bestDist = Int.MAX_VALUE
+                    for ((i, tok) in tokens.withIndex()) {
+                        val t = low[i]
+                        val col = vaccineHeaders[t] ?: continue
+                        val d = kotlin.math.abs(tok.centerX - numTok.centerX)
+                        if (d < bestDist) { bestDist=d; bestHdr = tok to col }
+                    }
+                    val st = fullText.lowercase()
+                    val row = when {
+                        st.contains("outbreak")||st.contains("प्रकोप") -> "out"
+                        st.contains("camp")||st.contains("शिविर") -> "c1"
+                        else -> "r1"
+                    }
+                    if (bestHdr!=null && bestDist < 400) {
+                        val id = "s4_${row}_${bestHdr.second}"
+                        if (!MprCalculator.isReadOnlyId(id)) cells[id]=sNum
+                    }
+                }
+                SheetKind.SEX_SORTED, SheetKind.CONVENTIONAL -> {
+                    val prefix = if (sheet==SheetKind.SEX_SORTED) "s2" else "s3"
+                    var bestHdr: Pair<Token,String>? = null; var bestDist = Int.MAX_VALUE
+                    for ((i, tok) in tokens.withIndex()) {
+                        val t = low[i]
+                        val col = breedHeaders[t] ?: continue
+                        val d = kotlin.math.abs(tok.centerX - numTok.centerX)
+                        if (d < bestDist) { bestDist=d; bestHdr = tok to col }
+                    }
+                    if (bestHdr!=null && bestDist < 400) {
+                        val id = "${prefix}_r0_${bestHdr.second}"
+                        if (!MprCalculator.isReadOnlyId(id)) cells[id]=sNum
+                    }
+                }
+                SheetKind.UNKNOWN -> { /* let text parser handle */ }
+            }
+        }
+        return cells
+    }
+
+    private fun normalizeTokenNumber(raw: String): String? {
+        // Devanagari digits + spaces/commas
+        val devMap = mapOf('०' to '0','१' to '1','२' to '2','३' to '3','४' to '4','५' to '5','६' to '6','७' to '7','८' to '8','९' to '9')
+        var s = raw.trim().replace(",","").replace(" ","").replace("'","")
+        s = s.map { devMap[it] ?: it }.joinToString("")
+        // O->0, l/I/|->1 only if token is numeric-like
+        if (s.matches(Regex("[0-9OoIl|\\.\\+\\-]+"))) {
+            s = s.replace('O','0').replace('o','0').replace('l','1').replace('I','1').replace('|','1')
+            // handle sum "13+6" -> 19
+            if (s.contains("+")) {
+                val parts = s.split("+").mapNotNull { it.toDoubleOrNull() }
+                if (parts.size>=2) return parts.sum().toInt().toString()
+            }
+            if (s.matches(Regex("\\d+(\\.\\d+)?"))) return s.trimEnd('0').trimEnd('.').ifEmpty{"0"}
+            // extract first number inside
+            val m = Regex("\\d+(\\.\\d+)?").find(s)
+            return m?.value
+        }
+        // token like "25," or "4."
+        val m = Regex("\\d+").find(s)
+        // Only accept if token length <=5 and token is mostly number, to avoid picking years inside words
+        if (s.length<=6 && m!=null) return m.value
+        return null
     }
 
     // ---------- Local keyword + number parser (shared by OCR text and voice) ----------
@@ -94,7 +351,6 @@ class RegisterAiExtractor {
         fun put(id: String, value: String) {
             if (value.isNotEmpty() && !MprCalculator.isReadOnlyId(id)) cells[id] = value
         }
-        // Month: January..December / जनवरी..दिसंबर -> sheet month cell
         val monthNames = listOf(
             "january", "february", "march", "april", "may", "june",
             "july", "august", "september", "october", "november", "december"
@@ -111,7 +367,6 @@ class RegisterAiExtractor {
                 else -> put("s1_month", m)
             }
         }
-        // Date dd/mm/yyyy -> Treatment date cell
         Regex("""(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{4})""").find(text)?.let { m ->
             put("s1_date", "${m.groupValues[1].padStart(2, '0')}/${m.groupValues[2].padStart(2, '0')}/${m.groupValues[3]}")
         }
@@ -121,8 +376,6 @@ class RegisterAiExtractor {
             SheetKind.CONVENTIONAL -> fillBreeding(text, "s3", ::put)
             SheetKind.VACCINATION -> fillVaccination(text, ::put)
             SheetKind.UNKNOWN -> {
-                // No sheet keyword: try every sheet's species keywords so a bare
-                // "25 gay, 4 bhains" still lands in Treatment, "HS 360" in Vaccination.
                 fillTreatment(text, ::put)
                 fillBreeding(text, "s2", ::put)
                 fillBreeding(text, "s3", ::put)
@@ -136,7 +389,7 @@ class RegisterAiExtractor {
             SheetKind.VACCINATION -> "Vaccination (Sheet 4)"
             SheetKind.UNKNOWN -> "Register"
         }
-        return RegisterExtractionOutput(sheetLabel, cells)
+        return RegisterExtractionOutput(sheetLabel, cells, rawText)
     }
 
     private enum class SheetKind { TREATMENT, SEX_SORTED, CONVENTIONAL, VACCINATION, UNKNOWN }
@@ -144,7 +397,7 @@ class RegisterAiExtractor {
     private fun detectSheet(text: String): SheetKind {
         val t = text.lowercase()
         val vacc = t.contains("vacc") || t.contains("टीकाकरण") || t.contains("टीका") ||
-            t.contains("vaccine") || t.contains("hs") && t.contains("vacc") ||
+            t.contains("vaccine") ||
             Regex("""\b(hs|bq|fmd|lsd|brucella|ppr|arv|csf)\b""").containsMatchIn(t)
         val sorted = t.contains("sex sorted") || t.contains("sexsorted") || t.contains("sex-sorted") ||
             t.contains("सॉर्ट") || t.contains("sex sorted semen")
@@ -160,13 +413,12 @@ class RegisterAiExtractor {
     }
 
     private fun fillTreatment(text: String, put: (String, String) -> Unit) {
-        // s1_t1 species columns: c0 Cattle, c1 Buffalo, c2 Sheep, c3 Goat, c4 Equine, c5 Camel, c6 Other
         val species = listOf(
             listOf("cattle", "cow", "गाय", "गौ") to "c0",
             listOf("buffalo", "buff", "भैंस", "भैंसा", "भैंसे") to "c1",
             listOf("sheep", "भेड़", "भेड़ें") to "c2",
             listOf("goat", "बकरी", "बकरा", "बकरियाँ") to "c3",
-            listOf("equine", "horse", "घोड़ा", "घोड़ी", "ऊंट") to "c4",
+            listOf("equine", "horse", "घोड़ा", "घोड़ी") to "c4",
             listOf("camel", "ऊँट", "ऊंट") to "c5",
             listOf("other", "अन्य") to "c6"
         )
@@ -176,8 +428,6 @@ class RegisterAiExtractor {
     }
 
     private fun fillBreeding(text: String, prefix: String, put: (String, String) -> Unit) {
-        // AI Done row r0: c1 Gir, c2 Rathi, c3 Tharparkar, c4 Sahiwal, c5 Kankrej,
-        // c6 Others, c7 HF Cross, c8 Jersey Cross, c9 HF 100%, c10 JR 100%, c12 Murrah, c13 Surti
         val breeds = listOf(
             listOf("gir", "गिर") to "c1",
             listOf("rathi", "राठी") to "c2",
@@ -196,8 +446,6 @@ class RegisterAiExtractor {
     }
 
     private fun fillVaccination(text: String, put: (String, String) -> Unit) {
-        // s4_r1 (All Other Institutions), cattle column is the default single number:
-        // c2 HS, c4 BQ, c6 FMD, c10 Brucella, c12 LSD, c13 ET, c16 PPR, c18 ARV, c21 CSF
         val vaccines = listOf(
             listOf("hs") to "c2",
             listOf("bq") to "c4",
@@ -209,8 +457,6 @@ class RegisterAiExtractor {
             listOf("arv") to "c18",
             listOf("csf") to "c21"
         )
-        // row suffixes other than r1 exist too (camps/outbreak/total) — OCR lines rarely
-        // say which; fill r1 and only fill extra rows when the text names them.
         vaccines.forEach { (words, col) ->
             numberNear(words, text)?.let { put("s4_r1_$col", it) }
         }
@@ -226,9 +472,7 @@ class RegisterAiExtractor {
         }
     }
 
-    /** Finds the first number adjacent (either side, within ~24 chars) to any keyword. */
     private fun numberNear(keywords: List<String>, text: String): String? {
-        // Hindi/English number words first (voice transcripts)
         val wordNum = hindiNumberWordBefore(keywords, text)
         if (wordNum != null) return wordNum
         val numRegex = Regex("""\d+(?:\.\d+)?""")
@@ -241,7 +485,12 @@ class RegisterAiExtractor {
                 val end = minOf(text.length, idx + kw.length + 28)
                 val window = text.substring(start, end)
                 val m = numRegex.findAll(window).minByOrNull { kotlin.math.abs(it.range.first - (idx - start)) }
-                if (m != null) return m.value
+                if (m != null) {
+                    // ignore years 1950-2100 unless date context
+                    val v = m.value
+                    val iv = v.toIntOrNull()
+                    if (!(iv!=null && iv in 1950..2100 && v.length==4)) return v
+                }
                 from = idx + kw.length
             }
         }

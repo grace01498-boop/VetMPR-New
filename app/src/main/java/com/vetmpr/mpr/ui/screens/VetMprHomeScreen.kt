@@ -37,8 +37,14 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vetmpr.mpr.model.MprSheet
 import com.vetmpr.mpr.ui.components.KpiMetricPill
+import com.vetmpr.mpr.ui.components.ManualTextCard
 import com.vetmpr.mpr.ui.components.PhotoScannerCard
+import com.vetmpr.mpr.ui.components.ReviewDialog
 import com.vetmpr.mpr.ui.components.VoiceInputCard
+import com.vetmpr.mpr.data.MprPdfExporter
+import android.content.Intent
+import androidx.core.content.FileProvider
+import androidx.compose.material3.OutlinedButton
 import com.vetmpr.mpr.ui.sheets.Sheet1TreatmentView
 import com.vetmpr.mpr.ui.sheets.Sheet2And3BreedingView
 import com.vetmpr.mpr.ui.sheets.Sheet4VaccinationView
@@ -148,6 +154,28 @@ fun VetMprHomeScreen(viewModel: VetMprViewModel) {
                 modifier = Modifier.padding(horizontal = 14.dp)
             )
 
+            // Manual typing input (paste/type -> AI maps to correct proforma)
+            ManualTextCard(
+                onTextAnalyze = { viewModel.analyzeTextAndReview(it) },
+                modifier = Modifier.padding(horizontal = 14.dp)
+            )
+
+            // PDF download: 4 original proformas with data inside cells
+            Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp), shape = MaterialTheme.shapes.large) {
+                Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Original Proforma PDF", style = MaterialTheme.typography.titleSmall)
+                    Text("Charon proformas ki original layout wali PDF — data cells ke andar. Download karke WhatsApp/Email se share karein.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    OutlinedButton(onClick = {
+                        try {
+                            val file = MprPdfExporter.exportAll(ctx, state.computedCells)
+                            val uri = FileProvider.getUriForFile(ctx, "${'$'}{ctx.packageName}.fileprovider", file)
+                            val intent = Intent(Intent.ACTION_SEND).apply { type = "application/pdf"; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                            ctx.startActivity(Intent.createChooser(intent, "Share Vet MPR PDF"))
+                        } catch (e: Exception) { /* ignore */ }
+                    }, modifier = Modifier.fillMaxWidth()) { Text("4 Proforma PDF download / share karein") }
+                }
+            }
+
             // Active sheet
             when (state.activeSheet) {
                 MprSheet.TREATMENT -> Sheet1TreatmentView(
@@ -176,6 +204,16 @@ fun VetMprHomeScreen(viewModel: VetMprViewModel) {
 
             Spacer(modifier = Modifier.height(80.dp))
         }
+    }
+
+    state.pendingReview?.let { pr ->
+        ReviewDialog(
+            review = pr,
+            onEdit = { id, v -> viewModel.updatePendingCell(id, v) },
+            onRemove = { viewModel.removePendingCell(it) },
+            onApply = { viewModel.applyPendingReview() },
+            onDiscard = { viewModel.discardPending() }
+        )
     }
 
     if (showClearDialog) {
@@ -235,3 +273,5 @@ private fun SheetBottomNav(activeSheet: MprSheet, onSelect: (MprSheet) -> Unit) 
         }
     }
 }
+
+

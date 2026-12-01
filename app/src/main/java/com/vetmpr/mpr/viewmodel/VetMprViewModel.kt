@@ -20,8 +20,15 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.UUID
 
+data class PendingReview(
+    val recognizedText: String,
+    val proposedCells: Map<String, String>,
+    val detectedSheet: String
+)
+
 data class VetMprUiState(
     val activeSheet: MprSheet = MprSheet.TREATMENT,
+    val pendingReview: PendingReview? = null,
     val editableCells: Map<String, String> = MprCalculator.defaultInitialCells,
     val computedCells: Map<String, String> = MprCalculator.recalculate(MprCalculator.defaultInitialCells),
     val aiFilledKeys: Set<String> = emptySet(),
@@ -125,9 +132,21 @@ class VetMprViewModel(
 
             val result = aiExtractor.extractFromPhotos(currentPhotos.map { it.bitmap })
             result.fold(
-                onSuccess = { output -> applyExtraction(output.extractedCells, output.detectedSheet) },
+                onSuccess = { output -> applyExtraction(output.extractedCells, output.detectedSheet, output.recognizedText) },
                 onFailure = { err -> applyFailure(err) }
             )
+        }
+    }
+
+    fun analyzeTextAndReview(text: String) {
+        if (text.trim().isEmpty()) {
+            _uiState.update { it.copy(statusBanner = "Pehle kuch likhein ya paste karein.", statusIsError = true) }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(aiState = AiExtractionState.Extracting(0), statusBanner = "Likha text padha ja raha hai aur Review banaya ja raha hai...") }
+            val result = aiExtractor.extractFromVoice(text)
+            result.fold(onSuccess = { out -> applyExtraction(out.extractedCells, out.detectedSheet, out.recognizedText) }, onFailure = { e -> applyFailure(e) })
         }
     }
 
@@ -153,41 +172,71 @@ class VetMprViewModel(
 
             val result = aiExtractor.extractFromVoice(transcript)
             result.fold(
-                onSuccess = { output -> applyExtraction(output.extractedCells, output.detectedSheet) },
+                onSuccess = { output -> applyExtraction(output.extractedCells, output.detectedSheet, output.recognizedText) },
                 onFailure = { err -> applyFailure(err) }
             )
         }
     }
 
-    private fun applyExtraction(extractedCells: Map<String, String>, detectedSheet: String) {
+    private fun applyExtraction(extractedCells: Map<String, String>, detectedSheet: String, recognizedText: String = "") {
         if (extractedCells.isEmpty()) {
+            val textSnippet = recognizedText.take(300)
             _uiState.update {
                 it.copy(
-                    aiState = AiExtractionState.Error("फोटो साफ़ नहीं पढ़ी गई — दोबारा खींचें या कान से बोलकर भरें।"),
-                    statusBanner = "फोटो साफ़ नहीं पढ़ी गई — दोबारा खींचें या कान से बोलकर भरें।",
+                    aiState = AiExtractionState.Error("फ़ोटो से कोई आंकड़ा नहीं मिला। दोबारा खींचें या बोलकर भरें।" + if (textSnippet.trim().isNotEmpty()) "\n---\nपढ़ा गया पाठ:\n$textSnippet" else ""),
+                    statusBanner = "फ़ोटो से कोई आंकड़ा नहीं मिला — पहले Review खुलेगा, वहाँ आप सही करके Apply दबाएं।",
                     statusIsError = true
                 )
             }
             return
         }
+        // Expert: review-before-fill — do NOT write to sheet yet
+        _uiState.update { state ->
+            state.copy(
+                pendingReview = PendingReview(recognizedText, extractedCells, detectedSheet),
+                aiState = AiExtractionState.Success(0, detectedSheet),
+                statusBanner = "${extractedCells.size} खाने मिले — Review में देखें, गलत हो तो सुधारें, फिर Apply दबाएं। अभी Sheet में कुछ नहीं भरा गया है।",
+                statusIsError = false
+            )
+        }
+    }
+
+    fun updatePendingCell(cellId: String, value: String) {
+        _uiState.update { state ->
+            val pr = state.pendingReview ?: return@update state
+            val m = pr.proposedCells.toMutableMap()
+            if (value.trim().isEmpty()) m.remove(cellId) else m[cellId]=value
+            state.copy(pendingReview = pr.copy(proposedCells=m))
+        }
+    }
+    fun removePendingCell(cellId: String) {
+        _uiState.update { state ->
+            val pr = state.pendingReview ?: return@update state
+            val m = pr.proposedCells.toMutableMap(); m.remove(cellId)
+            state.copy(pendingReview = pr.copy(proposedCells=m))
+        }
+    }
+    fun discardPending() {
+        _uiState.update { it.copy(pendingReview=null, statusBanner="Review रद्द कर दिया गया — Sheet में कुछ नहीं बदला।", statusIsError=false) }
+    }
+    fun applyPendingReview() {
+        val pr = _uiState.value.pendingReview ?: return
+        if (pr.proposedCells.isEmpty()) { discardPending(); return }
         _uiState.update { state ->
             val merged = state.editableCells.toMutableMap()
-            extractedCells.forEach { (id, value) ->
-                merged[id] = value
-            }
+            pr.proposedCells.forEach { (id, value) -> merged[id]=value }
             val computed = MprCalculator.recalculate(merged)
             FormStore.save(appContext, merged)
-            val targetSheet = detectSheet(detectedSheet)
-                ?: inferSheetFromCells(extractedCells)
-                ?: state.activeSheet
-            val count = extractedCells.size
+            val targetSheet = detectSheet(pr.detectedSheet) ?: inferSheetFromCells(pr.proposedCells) ?: state.activeSheet
+            val count = pr.proposedCells.size
             state.copy(
                 activeSheet = targetSheet,
                 editableCells = merged,
                 computedCells = computed,
-                aiFilledKeys = state.aiFilledKeys + extractedCells.keys,
+                aiFilledKeys = state.aiFilledKeys + pr.proposedCells.keys,
                 kpiSummary = MprCalculator.computeKpiSummary(computed),
-                aiState = AiExtractionState.Success(count, detectedSheet),
+                pendingReview = null,
+                aiState = AiExtractionState.Success(count, pr.detectedSheet),
                 statusBanner = "$count खानों में डेटा भर दिया गया है (Sheet: ${targetSheet.shortTitle})। ${targetSheet.shortTitle} sheet kholi gayi hai — ek baar check karke zaroorat ho to khane sudhaar sakte hain.",
                 statusIsError = false
             )
@@ -219,6 +268,7 @@ class VetMprViewModel(
                 aiFilledKeys = emptySet(),
                 kpiSummary = MprCalculator.computeKpiSummary(computed),
                 photos = emptyList(),
+                pendingReview = null,
                 aiState = AiExtractionState.Idle,
                 statusBanner = "Saara data saaf kar diya gaya hai. Naya bhara shuru karein.",
                 statusIsError = false
