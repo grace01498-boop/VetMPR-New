@@ -148,6 +148,8 @@ fun VetMprHomeScreen(viewModel: VetMprViewModel) {
                 onPhotosAdded = { viewModel.onPhotosAdded(it) },
                 onPhotoRemoved = { viewModel.onPhotoRemoved(it) },
                 onAnalyzeClick = { viewModel.analyzePhotosAndFill() },
+                geminiSaved = state.geminiSaved,
+                onSaveKey = { viewModel.saveGeminiKey(it) },
                 modifier = Modifier.padding(horizontal = 14.dp)
             )
 

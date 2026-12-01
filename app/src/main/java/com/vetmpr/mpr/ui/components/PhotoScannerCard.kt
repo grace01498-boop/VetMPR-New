@@ -41,6 +41,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
@@ -83,6 +84,8 @@ fun PhotoScannerCard(
     onPhotosAdded: (List<Bitmap>) -> Unit,
     onPhotoRemoved: (String) -> Unit,
     onAnalyzeClick: () -> Unit,
+    geminiSaved: Boolean = false,
+    onSaveKey: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -171,6 +174,29 @@ fun PhotoScannerCard(
                         )
                     }
                 }
+            }
+
+            // Gemini API key (user paste once; stored on phone only)
+            var keyText by remember { mutableStateOf("") }
+            OutlinedTextField(
+                value = keyText,
+                onValueChange = { keyText = it },
+                label = { Text("Gemini API Key (aistudio.google.com se copy karke paste karein)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("gemini_api_key_field")
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = if (geminiSaved) "✅ Key saved — ab photo scan direct Google AI se chalega" else "Save dabayein taaki key phone mein store ho.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (geminiSaved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = { onSaveKey(keyText); keyText = "" }) { Text("Save") }
             }
 
             // Action Buttons Row

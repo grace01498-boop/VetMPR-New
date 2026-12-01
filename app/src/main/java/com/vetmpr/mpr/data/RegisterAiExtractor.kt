@@ -84,6 +84,27 @@ class RegisterAiExtractor {
         }
     }
 
+    /**
+     * v1.3 smart photo path: try Gemini Vision first when apiKey is present;
+     * on ANY Gemini error fall back to the on-device ML Kit reader (v1.2)
+     * and surface the real Gemini error in recognizedText (never hidden).
+     */
+    suspend fun extractFromPhotosSmart(photos: List<Bitmap>, apiKey: String): Result<RegisterExtractionOutput> {
+        val key = apiKey.trim()
+        if (key.isEmpty()) return extractFromPhotos(photos)
+        val gemini = GeminiPhotoReader.extract(photos, key)
+        if (gemini.isSuccess) return gemini
+        val geminiError = gemini.exceptionOrNull()?.message ?: "Gemini error"
+        val mlkit = extractFromPhotos(photos)
+        return if (mlkit.isSuccess) {
+            val base = mlkit.getOrNull()!!
+            val note = "Gemini Vision error: $geminiError\n\nOffline reader (ML Kit) fallback se padha gaya — Review mein ek baar check karein.\n\n" + base.recognizedText
+            Result.success(base.copy(recognizedText = note))
+        } else {
+            Result.failure(IllegalStateException(geminiError))
+        }
+    }
+
     suspend fun extractFromVoice(transcript: String): Result<RegisterExtractionOutput> {
         val spoken = transcript.trim()
         if (spoken.isEmpty()) {

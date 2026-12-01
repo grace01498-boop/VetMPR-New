@@ -6,6 +6,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.vetmpr.mpr.data.FormStore
+import com.vetmpr.mpr.data.GeminiKeyStore
 import com.vetmpr.mpr.data.RegisterAiExtractor
 import com.vetmpr.mpr.domain.MprCalculator
 import com.vetmpr.mpr.model.AiExtractionState
@@ -36,7 +37,8 @@ data class VetMprUiState(
     val photos: List<CapturedRegisterPhoto> = emptyList(),
     val aiState: AiExtractionState = AiExtractionState.Idle,
     val statusBanner: String = "Sheedon mein data bharein ya register ki photo chunar \"Photo se sheet bharein\" dabayein.",
-    val statusIsError: Boolean = false
+    val statusIsError: Boolean = false,
+    val geminiSaved: Boolean = false
 )
 
 class VetMprViewModel(
@@ -44,7 +46,7 @@ class VetMprViewModel(
     private val aiExtractor: RegisterAiExtractor
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(VetMprUiState())
+    private val _uiState = MutableStateFlow(VetMprUiState(geminiSaved = GeminiKeyStore.load(appContext).isNotEmpty()))
     val uiState: StateFlow<VetMprUiState> = _uiState.asStateFlow()
 
     init {
@@ -78,6 +80,18 @@ class VetMprViewModel(
                 editableCells = merged,
                 computedCells = computed,
                 kpiSummary = MprCalculator.computeKpiSummary(computed)
+            )
+        }
+    }
+
+    fun saveGeminiKey(key: String) {
+        GeminiKeyStore.save(appContext, key.trim())
+        val saved = GeminiKeyStore.load(appContext).isNotEmpty()
+        _uiState.update {
+            it.copy(
+                geminiSaved = saved,
+                statusBanner = if (saved) "✅ Key saved — ab photo scan direct Google AI se chalega" else "Key khali hai — offline reader chalega.",
+                statusIsError = false
             )
         }
     }
@@ -130,7 +144,7 @@ class VetMprViewModel(
                 )
             }
 
-            val result = aiExtractor.extractFromPhotos(currentPhotos.map { it.bitmap })
+            val result = aiExtractor.extractFromPhotosSmart(currentPhotos.map { it.bitmap }, GeminiKeyStore.load(appContext))
             result.fold(
                 onSuccess = { output -> applyExtraction(output.extractedCells, output.detectedSheet, output.recognizedText) },
                 onFailure = { err -> applyFailure(err) }
