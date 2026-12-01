@@ -69,7 +69,7 @@ object GeminiPhotoReader {
                     append("Entries:\n")
                     parsed.extractedCells.forEach { (k, v) -> append(k).append(" = ").append(v).append("\n") }
                 }
-                Result.success(parsed.copy(recognizedText = summary))
+                Result.success(RegisterExtractionOutput(detectedSheet = parsed.detectedSheet, extractedCells = parsed.extractedCells, recognizedText = summary))
             } catch (e: Exception) {
                 Log.e(TAG, "Gemini Vision failed", e)
                 Result.failure(e)
