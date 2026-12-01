@@ -1,0 +1,237 @@
+package com.vetmpr.mpr.ui.screens
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Biotech
+import androidx.compose.material.icons.filled.MedicalServices
+import androidx.compose.material.icons.filled.Pets
+import androidx.compose.material.icons.filled.Vaccines
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.vetmpr.mpr.model.MprSheet
+import com.vetmpr.mpr.ui.components.KpiMetricPill
+import com.vetmpr.mpr.ui.components.PhotoScannerCard
+import com.vetmpr.mpr.ui.components.VoiceInputCard
+import com.vetmpr.mpr.ui.sheets.Sheet1TreatmentView
+import com.vetmpr.mpr.ui.sheets.Sheet2And3BreedingView
+import com.vetmpr.mpr.ui.sheets.Sheet4VaccinationView
+import com.vetmpr.mpr.viewmodel.VetMprViewModel
+
+private data class SheetTab(val sheet: MprSheet, val icon: ImageVector)
+
+@Composable
+fun VetMprHomeScreen(viewModel: VetMprViewModel) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    var showClearDialog by rememberSaveable { mutableStateOf(false) }
+
+    Scaffold(
+        topBar = {},
+        bottomBar = {
+            SheetBottomNav(
+                activeSheet = state.activeSheet,
+                onSelect = { viewModel.selectSheet(it) }
+            )
+        }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Header
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Vet MPR (2025-26)",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = "MPR 2025-26 Draft • Saved (Phone)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                TextButton(onClick = { showClearDialog = true }) {
+                    Text("Clear data", color = MaterialTheme.colorScheme.error)
+                }
+            }
+
+            // KPI pills
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                KpiMetricPill(
+                    label = "Treated (M)",
+                    value = state.kpiSummary.treatedTotalMonth,
+                    icon = Icons.Default.MedicalServices,
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+                KpiMetricPill(
+                    label = "Sex Sorted AI",
+                    value = state.kpiSummary.sexSortedAiMonth,
+                    icon = Icons.Default.Biotech,
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                )
+                KpiMetricPill(
+                    label = "Conv. AI",
+                    value = state.kpiSummary.conventionalAiMonth,
+                    icon = Icons.Default.Pets,
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                KpiMetricPill(
+                    label = "Vaccination",
+                    value = state.kpiSummary.vaccinationsMonth,
+                    icon = Icons.Default.Vaccines,
+                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                )
+            }
+
+            // AI scanner (Gemini key + photo upload / camera)
+            PhotoScannerCard(
+                photos = state.photos,
+                aiState = state.aiState,
+                statusBanner = state.statusBanner,
+                statusIsError = state.statusIsError,
+                onPhotosAdded = { viewModel.onPhotosAdded(it) },
+                onPhotoRemoved = { viewModel.onPhotoRemoved(it) },
+                onAnalyzeClick = { viewModel.analyzePhotosAndFill() },
+                modifier = Modifier.padding(horizontal = 14.dp)
+            )
+
+            // Voice input
+            VoiceInputCard(
+                onVoiceText = { viewModel.analyzeVoiceAndFill(it) },
+                modifier = Modifier.padding(horizontal = 14.dp)
+            )
+
+            // Active sheet
+            when (state.activeSheet) {
+                MprSheet.TREATMENT -> Sheet1TreatmentView(
+                    computedCells = state.computedCells,
+                    aiFilledKeys = state.aiFilledKeys,
+                    onCellChange = { id, v -> viewModel.updateCell(id, v) }
+                )
+                MprSheet.SEX_SORTED -> Sheet2And3BreedingView(
+                    isSexSorted = true,
+                    computedCells = state.computedCells,
+                    aiFilledKeys = state.aiFilledKeys,
+                    onCellChange = { id, v -> viewModel.updateCell(id, v) }
+                )
+                MprSheet.CONVENTIONAL -> Sheet2And3BreedingView(
+                    isSexSorted = false,
+                    computedCells = state.computedCells,
+                    aiFilledKeys = state.aiFilledKeys,
+                    onCellChange = { id, v -> viewModel.updateCell(id, v) }
+                )
+                MprSheet.VACCINATION -> Sheet4VaccinationView(
+                    computedCells = state.computedCells,
+                    aiFilledKeys = state.aiFilledKeys,
+                    onCellChange = { id, v -> viewModel.updateCell(id, v) }
+                )
+            }
+
+            Spacer(modifier = Modifier.height(80.dp))
+        }
+    }
+
+    if (showClearDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearDialog = false },
+            title = { Text("Saara data saaf karein?") },
+            text = { Text("Phone mein saved form ka data mit jayega. Ye wapas nahi aayega.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.clearAllData()
+                    showClearDialog = false
+                }) {
+                    Text("Haan, saaf karein", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun SheetBottomNav(activeSheet: MprSheet, onSelect: (MprSheet) -> Unit) {
+    val tabs = listOf(
+        SheetTab(MprSheet.TREATMENT, Icons.Default.MedicalServices),
+        SheetTab(MprSheet.SEX_SORTED, Icons.Default.Biotech),
+        SheetTab(MprSheet.CONVENTIONAL, Icons.Default.Pets),
+        SheetTab(MprSheet.VACCINATION, Icons.Default.Vaccines)
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.SpaceAround,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        tabs.forEach { tab ->
+            val selected = tab.sheet == activeSheet
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                IconButton(
+                    onClick = { onSelect(tab.sheet) },
+                    modifier = Modifier.testTag("sheet_tab_${tab.sheet.index}")
+                ) {
+                    Icon(
+                        imageVector = tab.icon,
+                        contentDescription = tab.sheet.shortTitle,
+                        tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Text(
+                    text = tab.sheet.shortTitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}

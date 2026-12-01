@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">Vet MPR (2025-26)</string>
+    <string name="app_topbar_title">Vet MPR (2025-26)</string>
+    <string name="scanner_title">AI रजिस्टर स्कैनर (Gemini Vision)</string>
+    <string name="scanner_subtitle">रजिस्टर की फोटो से चारों शीट अपने-आप भरें</string>
+    <string name="btn_pick_photos">फोटो चुनें</string>
+    <string name="btn_camera">कैमरा</string>
+    <string name="btn_fill_from_photos">फोटो से शीट भरें</string>
+    <string name="status_extracting">फोटो पढ़ी जा रही है…</string>
+    <string name="cd_ai_scanner">AI Register Scanner</string>
+</resources>
