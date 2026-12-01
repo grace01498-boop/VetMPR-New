@@ -160,7 +160,7 @@ class RegisterAiExtractor {
             val latinText = suspendCancellableCoroutine<Text> { cont ->
                 latin.process(InputImage.fromBitmap(bitmap,0))
                     .addOnSuccessListener { t -> cont.resume(t) }
-                    .addOnFailureListener { e -> cont.resume(Text("", java.util.Collections.emptyList())) }
+                    .addOnFailureListener { e -> cont.resume(Text("", emptyList<Text.Block>())) }
             }
             latin.close()
             all.addAll(extractTokens(latinText))
