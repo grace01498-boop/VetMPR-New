@@ -117,11 +117,11 @@ object MprCalculator {
         calcTreatOne("s1_t1")
         for (r in 1..5) calcTreatOne("s1_t2_r$r")
         listOf("tgt", "cdm", "cum").forEach { k ->
-            val ids = (1..5).map { "s1_t2_r$it_$k" }
+            val ids = (1..5).map { "s1_t2_r${it}_$k" }
             setIf("s1_t2_tot_$k", anyHas(ids), ids.sumOf { num(it) })
         }
         for (c in 0 until 24) {
-            val ids = (1..5).map { "s1_t2_r$it_c$c" }
+            val ids = (1..5).map { "s1_t2_r${it}_c$c" }
             setIf("s1_t2_tot_c$c", anyHas(ids), ids.sumOf { num(it) })
         }
 
@@ -139,11 +139,11 @@ object MprCalculator {
             setIf("s1_t3_r${r}_c18", anyHas(mIds) || anyHas(fIds), mTot + fTot)
         }
         listOf("mort", "morb").forEach { k ->
-            val ids = (1..4).map { "s1_t3_r$it_$k" }
+            val ids = (1..4).map { "s1_t3_r${it}_$k" }
             setIf("s1_t3_tot_$k", anyHas(ids), ids.sumOf { num(it) })
         }
         for (c in 0 until 19) {
-            val ids = (1..4).map { "s1_t3_r$it_c$c" }
+            val ids = (1..4).map { "s1_t3_r${it}_c$c" }
             setIf("s1_t3_tot_c$c", anyHas(ids), ids.sumOf { num(it) })
         }
 
