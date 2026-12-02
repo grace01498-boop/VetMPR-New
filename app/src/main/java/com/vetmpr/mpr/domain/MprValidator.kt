@@ -10,7 +10,7 @@ data class MprWarning(val cellId: String, val message: String)
 object MprValidator {
     fun validate(computed: Map<String, String>): List<MprWarning> {
         val out = mutableListOf<MprWarning>()
-        fun num(id: String): Double = computed[id]?.trim()?.toDoubleOrNull() ?: 0.0
+        fun num(id: String): Double = MprCalculator.parseNumber(computed[id])
         fun has(id: String): Boolean = !computed[id].isNullOrBlank()
         fun close(a: Double, b: Double): Boolean = kotlin.math.abs(a - b) < 0.01
         fun mismatch(cellId: String, expected: Double, actual: Double, what: String) {
@@ -95,7 +95,7 @@ object MprValidator {
             }
         }
         // Month missing when any core data present
-        val hasData = computed.values.any { v -> v.trim().toDoubleOrNull()!=null && v.toDouble()!=0.0 }
+        val hasData = computed.values.any { v -> MprCalculator.normalizeDigits(v.trim()).replace(",", "").toDoubleOrNull() != null && MprCalculator.parseNumber(v) != 0.0 }
         if (hasData) {
             val months = listOf("s1_month","s2_month","s3_month","s4_month")
             if (months.none { has(it) }) out.add(MprWarning("s1_month", "Month select nahi kiya - Month picker se January-December chunein"))

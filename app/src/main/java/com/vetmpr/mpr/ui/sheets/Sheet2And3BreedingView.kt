@@ -20,6 +20,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.vetmpr.mpr.domain.MprCalculator
 import com.vetmpr.mpr.model.MprSchemaSpec
 import com.vetmpr.mpr.ui.components.LedgerCellInput
 import com.vetmpr.mpr.ui.components.LedgerHeaderCell
@@ -163,8 +164,8 @@ fun Sheet2And3BreedingView(
         }
 
         // SECTION 5: AI FEE DETAILS
-        val dmFees = (computedCells["${prefix}_f2_dm"]?.toDoubleOrNull() ?: 0.0) +
-            (computedCells["${prefix}_f4_dm"]?.toDoubleOrNull() ?: 0.0)
+        val dmFees = MprCalculator.parseNumber(computedCells["${prefix}_f2_dm"]) +
+            MprCalculator.parseNumber(computedCells["${prefix}_f4_dm"])
         SectionAccordionCard(
             sectionNumber = "5",
             title = "AI Fee Details",

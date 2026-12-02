@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.vetmpr.mpr.domain.MprCalculator
 import com.vetmpr.mpr.ui.theme.AiFilledCellDark
 import com.vetmpr.mpr.ui.theme.AiFilledCellLight
 import com.vetmpr.mpr.ui.theme.AutoCalcCellDark
@@ -264,10 +265,13 @@ fun LedgerCellInput(
             BasicTextField(
                 value = value,
                 onValueChange = { incoming ->
+                    // v1.4: convert Devanagari digits to ASCII before filtering,
+                    // so Hindi typing (२५) stores as "25" and totals compute.
+                    val ascii = MprCalculator.normalizeDigits(incoming)
                     val cleaned = if (isTextField) {
-                        incoming.take(120)
+                        ascii.take(120)
                     } else {
-                        incoming.filter { it.isDigit() || it == '.' || it == '-' }.take(12)
+                        ascii.filter { it.isDigit() || it == '.' || it == '-' }.take(12)
                     }
                     onValueChange(cleaned)
                 },

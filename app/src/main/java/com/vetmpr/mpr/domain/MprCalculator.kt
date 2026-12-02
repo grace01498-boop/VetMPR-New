@@ -19,6 +19,29 @@ object MprCalculator {
         "s4_dist" to "Sri Ganganagar"
     )
 
+    // v1.4: shared digit normalization. Devanagari digits (Hindi typing) must
+    // parse the same as ASCII. Manual typing, OCR, Gemini and stored cells
+    // all route through here so totals never silently become 0.
+    fun normalizeDigits(input: String): String {
+        val devDigits = "०१२३४५६७८९"
+        val sb = StringBuilder(input.length)
+        for (ch in input) {
+            val idx = devDigits.indexOf(ch)
+            sb.append(if (idx >= 0) ('0' + idx) else ch)
+        }
+        return sb.toString()
+    }
+
+    fun parseNumber(raw: String?): Double {
+        if (raw.isNullOrBlank()) return 0.0
+        return normalizeDigits(raw.trim())
+            .replace(",", "")
+            .replace(" ", "")
+            .toDoubleOrNull() ?: 0.0
+    }
+
+    fun normalizeCellInput(input: String): String = normalizeDigits(input).trim()
+
     fun isReadOnlyId(id: String): Boolean {
         if (id.startsWith("s1_t1_c")) {
             val c = id.removePrefix("s1_t1_c").toIntOrNull() ?: return false
@@ -75,7 +98,7 @@ object MprCalculator {
     fun recalculate(editableCells: Map<String, String>): Map<String, String> {
         val m = editableCells.toMutableMap()
 
-        fun num(id: String): Double = m[id]?.trim()?.toDoubleOrNull() ?: 0.0
+        fun num(id: String): Double = parseNumber(m[id])
         fun has(id: String): Boolean = !m[id].isNullOrBlank()
         fun anyHas(ids: List<String>): Boolean = ids.any { has(it) }
         // Auto cells are deterministic totals. v1.2: leave them EMPTY (absent)
@@ -265,7 +288,7 @@ object MprCalculator {
     }
 
     fun computeKpiSummary(computed: Map<String, String>): MprKpiSummary {
-        fun num(id: String): Double = computed[id]?.trim()?.toDoubleOrNull() ?: 0.0
+        fun num(id: String): Double = parseNumber(computed[id])
         val treatedMonth = num("s1_t1_c12") + num("s1_t2_tot_c12") + num("s1_t3_tot_c7")
         val sexSortedMonth = num("s2_r0_c15")
         val conventionalMonth = num("s3_r0_c15")

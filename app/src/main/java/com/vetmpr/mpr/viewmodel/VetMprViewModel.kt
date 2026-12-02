@@ -73,7 +73,9 @@ class VetMprViewModel(
     fun updateCell(cellId: String, rawValue: String) {
         _uiState.update { state ->
             val merged = state.editableCells.toMutableMap()
-            if (rawValue.trim().isEmpty()) merged.remove(cellId) else merged[cellId] = rawValue
+            // v1.4: normalize Devanagari digits to ASCII before storing.
+            val cleanedValue = MprCalculator.normalizeDigits(rawValue).trim()
+            if (cleanedValue.isEmpty()) merged.remove(cellId) else merged[cellId] = cleanedValue
             val computed = MprCalculator.recalculate(merged)
             FormStore.save(appContext, merged)
             state.copy(
@@ -219,7 +221,8 @@ class VetMprViewModel(
         _uiState.update { state ->
             val pr = state.pendingReview ?: return@update state
             val m = pr.proposedCells.toMutableMap()
-            if (value.trim().isEmpty()) m.remove(cellId) else m[cellId]=value
+            val cleanedValue = MprCalculator.normalizeDigits(value).trim()
+            if (cleanedValue.isEmpty()) m.remove(cellId) else m[cellId]=cleanedValue
             state.copy(pendingReview = pr.copy(proposedCells=m))
         }
     }
@@ -238,7 +241,7 @@ class VetMprViewModel(
         if (pr.proposedCells.isEmpty()) { discardPending(); return }
         _uiState.update { state ->
             val merged = state.editableCells.toMutableMap()
-            pr.proposedCells.forEach { (id, value) -> merged[id]=value }
+            pr.proposedCells.forEach { (id, value) -> merged[id]=MprCalculator.normalizeDigits(value).trim() }
             val computed = MprCalculator.recalculate(merged)
             FormStore.save(appContext, merged)
             val targetSheet = detectSheet(pr.detectedSheet) ?: inferSheetFromCells(pr.proposedCells) ?: state.activeSheet

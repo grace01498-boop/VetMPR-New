@@ -332,14 +332,51 @@ class RegisterAiExtractor {
             }
             (direct ?: fuzzy)?.let { headerTokens.add(tok to it) }
         }
+        val sheet = detectSheet(normalize(fullText))
+        // v1.4: extra Treatment headers for layout-aware fallback (dosing/dusting/farmers/B3).
+        // Layout: species headers are top-row; dosing/dusting sit to the right of species,
+        // farmers SC/ST/OTH further right, B3 is a separate row label. Numbers are BELOW
+        // their header, so collecting header tokens sorted by X lets the existing
+        // nearest-header logic pick them up. No hallucination: blank cells have no
+        // number token, so nothing is mapped.
+        if (sheet == SheetKind.TREATMENT) {
+            // dosing tokens sorted by X: first -> c8 (During), second -> c9 (Upto)
+            val dosingToks = tokens.filter { low[tokens.indexOf(it)] in listOf("dosing", "dose") }.sortedBy { it.centerX }
+            if (dosingToks.size >= 1) headerTokens.add(dosingToks[0] to "s1_t1_c8")
+            if (dosingToks.size >= 2) headerTokens.add(dosingToks[1] to "s1_t1_c9")
+            val dustingToks = tokens.filter { low[tokens.indexOf(it)] in listOf("dusting", "dust") }.sortedBy { it.centerX }
+            if (dustingToks.size >= 1) headerTokens.add(dustingToks[0] to "s1_t1_c10")
+            if (dustingToks.size >= 2) headerTokens.add(dustingToks[1] to "s1_t1_c11")
+            // farmers SC/ST/OTH: tokens sorted by X; gender tokens (male/female) split groups
+            val farmerToks = tokens.filter { low[tokens.indexOf(it)] in listOf("sc", "st", "oth") }.sortedBy { it.centerX }
+            // Only map farmers if male/female context present (avoid printed header-only false positives handled by text parser)
+            val hasMale = low.any { it in listOf("male", "पुरुष") }
+            val hasFemale = low.any { it in listOf("female", "महिला") }
+            if (farmerToks.size >= 3 && hasMale && hasFemale) {
+                // first 3 (smallest X) -> male, next 3 -> female (printed order Male SC/ST/OTH then Female)
+                headerTokens.add(farmerToks[0] to "s1_t1_c15")
+                headerTokens.add(farmerToks[1] to "s1_t1_c16")
+                headerTokens.add(farmerToks[2] to "s1_t1_c17")
+                if (farmerToks.size >= 6) {
+                    headerTokens.add(farmerToks[3] to "s1_t1_c19")
+                    headerTokens.add(farmerToks[4] to "s1_t1_c20")
+                    headerTokens.add(farmerToks[5] to "s1_t1_c21")
+                }
+            }
+            // B3: token "b3" or "upto"+"last" adjacent to a number below
+            tokens.forEach { tok ->
+                if (low[tokens.indexOf(tok)] in listOf("b3", "b_3")) {
+                    headerTokens.add(tok to "s1_t1_c13")
+                }
+            }
+        }
         // For each number token, find nearest header below/above in same row band
         // Simpler: number is in row BELOW header if header Y < number Y and |dy| < 300 and x distance minimal
         // If no position, fallback to keyword proximity handled by text parser anyway.
         val numbers = tokens.mapIndexed { idx, tok -> idx to (tok to normalizeTokenNumber(tok.text)) }
             .filter { !isBlockedLabel(it.second.first.text) && it.second.second != null }
 
-        // Sheet detect from full text
-        val sheet = detectSheet(normalize(fullText))
+        // sheet already detected above (v1.4 hoist for extra headers)
         for ((numIdx, numPair) in numbers) {
             val (numTok, numStr) = numPair
             if (numStr==null) continue
@@ -434,7 +471,7 @@ class RegisterAiExtractor {
         if (tmp.contains("+")) {
             val parts = tmp.split("+").mapNotNull { it.toDoubleOrNull() }
             if (parts.size < 2) return null
-            return parts.sum().let { if (it % 1.0 == 0.0) it.toInt().toString() else it.toString() }
+            return MprCalculator.formatNum(parts.sum())
         }
         if (!tmp.matches(Regex("\\d+(\\.\\d+)?"))) return null
         // 4-digit year alone is a header, not a count (date YYYY handling is elsewhere).
@@ -442,7 +479,11 @@ class RegisterAiExtractor {
             val y = tmp.toIntOrNull()
             if (y != null && y in 1950..2100) return null
         }
-        return tmp.trimEnd('0').trimEnd('.').ifEmpty { "0" }
+        // v1.4 FIX: old trimEnd('0') turned "10"->"1", "100"->"1".
+        // Parse then format safely (MprCalculator.formatNum only trims fraction).
+        // Examples: "10"->"10", "20"->"20", "100"->"100", "10.0"->"10", "2.50"->"2.5"
+        val dVal = tmp.toDoubleOrNull() ?: return null
+        return MprCalculator.formatNum(dVal)
     }
 
     // ---------- Local keyword + number parser (shared by OCR text and voice) ----------
@@ -533,6 +574,42 @@ class RegisterAiExtractor {
         species.forEach { (words, col) ->
             numberNear(words, text)?.let { put("s1_t1_$col", it) }
         }
+        // v1.4: ML Kit fallback was incomplete — A2/A3/B3 and farmers were never
+        // mapped, so Total During (A1+A2+A3) was understated when Gemini failed.
+        // Conservative text mapping: explicit during/upto phrases first, then
+        // bare-word fallback with upto excluded so "dosing upto 50" is not
+        // mistaken for Dosing During. Header labels (A1/B1/B3 numbers) are
+        // blocked by numberNear's letter-prefix guard. Printed-form header
+        // occurrences without a nearby data number return null (no hallucination).
+        val uptoWords = listOf("upto", "up to", "up-to")
+        // Dosing (A2) During month c8 / Dosing Upto (B1) c9
+        numberNear(listOf("dosing during", "dosing", "dose", "डोजिंग", "डोज"), text, mustNotContain = uptoWords)
+            ?.let { put("s1_t1_c8", it) }
+        numberNear(listOf("dosing upto", "dosing up to", "dosing"), text, mustContain = uptoWords)
+            ?.let { put("s1_t1_c9", it) }
+        // Dusting (A3) During month c10 / Dusting Upto (B2) c11
+        numberNear(listOf("dusting during", "dusting", "डस्टिंग", "डस्ट"), text, mustNotContain = uptoWords)
+            ?.let { put("s1_t1_c10", it) }
+        numberNear(listOf("dusting upto", "dusting up to", "dusting"), text, mustContain = uptoWords)
+            ?.let { put("s1_t1_c11", it) }
+        // Total Upto Last Month (B3) c13 — typed cumulative baseline
+        numberNear(listOf("total upto last", "upto last month", "up to last month", "upto last", "up to last"), text)
+            ?.let { put("s1_t1_c13", it) }
+        // Farmers Benefitted: gender-filtered SC/ST/OTH.
+        // Voice ("male sc 3") maps here; printed header-only "SC" occurrences
+        // are filtered out because no male/female word sits within the window.
+        numberNear(listOf("sc"), text, mustContain = listOf("male", "पुरुष"), mustNotContain = listOf("female", "महिला"))
+            ?.let { put("s1_t1_c15", it) }
+        numberNear(listOf("st"), text, mustContain = listOf("male", "पुरुष"), mustNotContain = listOf("female", "महिला"))
+            ?.let { put("s1_t1_c16", it) }
+        numberNear(listOf("oth", "other"), text, mustContain = listOf("male", "पुरुष"), mustNotContain = listOf("female", "महिला"))
+            ?.let { put("s1_t1_c17", it) }
+        numberNear(listOf("sc"), text, mustContain = listOf("female", "महिला"))
+            ?.let { put("s1_t1_c19", it) }
+        numberNear(listOf("st"), text, mustContain = listOf("female", "महिला"))
+            ?.let { put("s1_t1_c20", it) }
+        numberNear(listOf("oth", "other"), text, mustContain = listOf("female", "महिला"))
+            ?.let { put("s1_t1_c21", it) }
     }
 
     private fun fillBreeding(text: String, prefix: String, put: (String, String) -> Unit) {
@@ -588,12 +665,28 @@ class RegisterAiExtractor {
         return listOf("cattle","buffalo","sheep","goat","equine","camel").count { low.contains(it) }
     }
 
-    private fun numberNear(keywords: List<String>, text: String): String? {
+    private fun numberNear(
+        keywords: List<String>,
+        text: String,
+        mustContain: List<String> = emptyList(),
+        mustNotContain: List<String> = emptyList()
+    ): String? {
         // v1.2: the English header-line trap — when keyword first occurs inside a
         // multi-species header row, the nearest number is SNO/2025-26, not a count.
         // We scan keyword occurrences and reject any whose surrounding window
         // contains >=3 species words, OR whose number is a year / "-26" fragment.
-        val wordNum = hindiNumberWordBefore(keywords, text)
+        // v1.4: mustContain/mustNotContain filters disambiguate shared labels
+        // (dosing-during vs dosing-upto, male-sc vs female-sc). Window for
+        // filters is wider (40 chars) than the tight number window (28).
+        fun passesFilters(idx: Int, kwLen: Int): Boolean {
+            val ws = maxOf(0, idx - 40)
+            val we = minOf(text.length, idx + kwLen + 40)
+            val w = text.substring(ws, we)
+            if (mustContain.isNotEmpty() && mustContain.none { w.contains(it) }) return false
+            if (mustNotContain.isNotEmpty() && mustNotContain.any { w.contains(it) }) return false
+            return true
+        }
+        val wordNum = hindiNumberWordBefore(keywords, text, mustContain, mustNotContain)
         if (wordNum != null) return wordNum
         val numRegex = Regex("""\d+(?:\.\d+)?""")
         for (kw in keywords) {
@@ -601,6 +694,7 @@ class RegisterAiExtractor {
             while (true) {
                 val idx = text.indexOf(kw, from)
                 if (idx < 0) break
+                if (!passesFilters(idx, kw.length)) { from = idx + kw.length; continue }
                 val start = maxOf(0, idx - 60)
                 val end = minOf(text.length, idx + kw.length + 60)
                 val window = text.substring(start, end)
@@ -628,7 +722,12 @@ class RegisterAiExtractor {
         return null
     }
 
-    private fun hindiNumberWordBefore(keywords: List<String>, text: String): String? {
+    private fun hindiNumberWordBefore(
+        keywords: List<String>,
+        text: String,
+        mustContain: List<String> = emptyList(),
+        mustNotContain: List<String> = emptyList()
+    ): String? {
         val words = mapOf(
             "शून्य" to "0", "एक" to "1", "दो" to "2", "तीन" to "3", "चार" to "4", "पांच" to "5",
             "छह" to "6", "सात" to "7", "आठ" to "8", "नौ" to "9", "दस" to "10",
@@ -637,12 +736,22 @@ class RegisterAiExtractor {
             "पच्चीस" to "25", "तीस" to "30", "चालीस" to "40", "पचास" to "50",
             "साठ" to "60", "सत्तर" to "70", "अस्सी" to "80", "नब्बे" to "90", "सौ" to "100"
         )
+        fun passesFilters(window: String): Boolean {
+            if (mustContain.isNotEmpty() && mustContain.none { window.contains(it) }) return false
+            if (mustNotContain.isNotEmpty() && mustNotContain.any { window.contains(it) }) return false
+            return true
+        }
         val list = words.keys.sortedByDescending { it.length }
         for (kw in keywords) {
-            val idx = text.indexOf(kw)
-            if (idx < 0) continue
-            val window = text.substring(maxOf(0, idx - 30), minOf(text.length, idx + kw.length + 30))
-            for (w in list) if (window.contains(w)) return words[w]
+            var from = 0
+            while (true) {
+                val idx = text.indexOf(kw, from)
+                if (idx < 0) break
+                val window = text.substring(maxOf(0, idx - 40), minOf(text.length, idx + kw.length + 40))
+                if (!passesFilters(window)) { from = idx + kw.length; continue }
+                for (w in list) if (window.contains(w)) return words[w]
+                from = idx + kw.length
+            }
         }
         return null
     }

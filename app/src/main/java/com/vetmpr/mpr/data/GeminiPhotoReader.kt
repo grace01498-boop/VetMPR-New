@@ -56,8 +56,31 @@ object GeminiPhotoReader {
                     key,
                     body.toString()
                 )
-                val parsed = parseGeminiJson(rawText)
-                if (parsed.extractedCells.isEmpty()) {
+                // v1.4 FIX: postJson returns FULL Gemini REST wrapper
+                // {"candidates":[{"content":{"parts":[{"text":"{model json}"}],...}}]}
+                // parseGeminiJson expects the INNER model JSON, so unwrap first.
+                val innerText = unwrapGeminiResponse(rawText)
+                val parsed = parseGeminiJson(innerText)
+                // v1.4 FIX: month/date were parsed but never put into cells, so
+                // Review/Apply dropped them. Inject now (non-blank only).
+                val finalCells = LinkedHashMap(parsed.extractedCells)
+                val monthNorm = normalizeMonthName(parsed.month)
+                if (monthNorm.isNotEmpty()) {
+                    val monthId = when (parsed.detectedSheet) {
+                        "Sex Sorted" -> "s2_month"
+                        "Conventional" -> "s3_month"
+                        "Vaccination" -> "s4_month"
+                        else -> "s1_month"
+                    }
+                    finalCells[monthId] = monthNorm
+                }
+                val dateNorm = normalizeDateValue(parsed.date)
+                if (dateNorm.isNotEmpty()) {
+                    // Only Sheet 1 form has a DatePicker (s1_date). Inject there
+                    // regardless of detected sheet so Treatment view shows it.
+                    finalCells["s1_date"] = dateNorm
+                }
+                if (finalCells.filterKeys { !it.endsWith("_month") && it != "s1_date" }.isEmpty()) {
                     return@withContext Result.failure(
                         IllegalStateException("Gemini ne photo se koi aankda nahi pehchana (model $MODEL). Photo saaf/seedhi karke phir try karein.")
                     )
@@ -67,9 +90,9 @@ object GeminiPhotoReader {
                     append("Detected sheet: ").append(parsed.detectedSheet).append("\n")
                     append("Month: ").append(parsed.month).append("  Date: ").append(parsed.date).append("\n")
                     append("Entries:\n")
-                    parsed.extractedCells.forEach { (k, v) -> append(k).append(" = ").append(v).append("\n") }
+                    finalCells.forEach { (k, v) -> append(k).append(" = ").append(v).append("\n") }
                 }
-                Result.success(RegisterExtractionOutput(detectedSheet = parsed.detectedSheet, extractedCells = parsed.extractedCells, recognizedText = summary))
+                Result.success(RegisterExtractionOutput(detectedSheet = parsed.detectedSheet, extractedCells = finalCells, recognizedText = summary))
             } catch (e: Exception) {
                 Log.e(TAG, "Gemini Vision failed", e)
                 Result.failure(e)
@@ -93,6 +116,97 @@ object GeminiPhotoReader {
             throw IllegalStateException("Gemini API error $code: ${text.take(500)}")
         }
         return text
+    }
+
+    /**
+     * Unwrap Gemini REST response -> inner model JSON text.
+     * Defensive: if input already looks like model JSON (has sheet/entries/cells),
+     * return it as-is. Otherwise extract candidates[0].content.parts[*].text.
+     */
+    internal fun unwrapGeminiResponse(raw: String): String {
+        val trimmed = raw.trim()
+        // Fast-path: already inner model JSON
+        val braceStart = trimmed.indexOf('{')
+        if (braceStart >= 0) {
+            val snippet = trimmed.substring(braceStart, minOf(trimmed.length, braceStart + 800))
+            if (snippet.contains("\"sheet\"") || snippet.contains("\"entries\"") || snippet.contains("\"cells\"")) {
+                // Still could be wrapper whose text contains those keys deeper; only fast-path
+                // if root itself has them (check quickly by parsing first object).
+                try {
+                    val probe = JSONObject(stripFences(raw))
+                    if (probe.has("sheet") || probe.has("detectedSheet") || probe.has("entries") || probe.has("cells")) {
+                        return stripFences(raw)
+                    }
+                } catch (e: Exception) { /* fall through to wrapper path */ }
+            }
+        }
+        // Wrapper path: candidates[0].content.parts -> first text part
+        val outer = try { JSONObject(stripFences(raw)) } catch (e: Exception) {
+            throw IllegalStateException("Gemini response parse nahi hua: ${raw.take(500)}")
+        }
+        if (!outer.has("candidates")) {
+            throw IllegalStateException("Gemini response me candidates nahi mile: ${raw.take(500)}")
+        }
+        val candidates = outer.getJSONArray("candidates")
+        if (candidates.length() == 0) {
+            throw IllegalStateException("Gemini response me candidates khaali: ${raw.take(500)}")
+        }
+        val first = candidates.getJSONObject(0)
+        if (first.has("content")) {
+            val content = first.getJSONObject("content")
+            if (content.has("parts")) {
+                val parts = content.getJSONArray("parts")
+                for (i in 0 until parts.length()) {
+                    val part = parts.optJSONObject(i) ?: continue
+                    if (part.has("text")) return part.getString("text")
+                }
+            }
+            // Some gateways nest text directly under content
+            if (content.has("text")) return content.getString("text")
+        }
+        if (first.has("text")) return first.getString("text")
+        throw IllegalStateException("Gemini response me text part nahi mila: ${raw.take(500)}")
+    }
+
+    internal fun normalizeMonthName(raw: String): String {
+        val s = raw.trim().lowercase()
+        if (s.isEmpty()) return ""
+        val map = mapOf(
+            "january" to "January", "jan" to "January",
+            "february" to "February", "feb" to "February",
+            "march" to "March", "mar" to "March",
+            "april" to "April", "apr" to "April",
+            "may" to "May",
+            "june" to "June", "jun" to "June",
+            "july" to "July", "jul" to "July",
+            "august" to "August", "aug" to "August",
+            "september" to "September", "sep" to "September", "sept" to "September",
+            "october" to "October", "oct" to "October",
+            "november" to "November", "nov" to "November",
+            "december" to "December", "dec" to "December",
+            "janwari" to "January", "जनवरी" to "January",
+            "फरवरी" to "February", "मार्च" to "March", "अप्रैल" to "April",
+            "मई" to "May", "जून" to "June", "जुलाई" to "July",
+            "अगस्त" to "August", "सितंबर" to "September", "अक्टूबर" to "October",
+            "नवंबर" to "November", "दिसंबर" to "December"
+        )
+        map[s]?.let { return it }
+        // Fallback: capitalise first letter if it contains a known English month substring
+        for ((k, v) in map) if (s.contains(k) && k.all { it in 'a'..'z' }) return v
+        return raw.trim()
+    }
+
+    internal fun normalizeDateValue(raw: String): String {
+        val s = raw.trim()
+        if (s.isEmpty()) return ""
+        // Devanagari digits -> ASCII
+        val devMap = mapOf('०' to '0', '१' to '1', '२' to '2', '३' to '3', '४' to '4', '५' to '5', '६' to '6', '७' to '7', '८' to '8', '९' to '9')
+        val ascii = s.map { devMap[it] ?: it }.joinToString("")
+        val m = Regex("""(\d{1,2})[/\\\-.](\d{1,2})[/\\\-.](\d{4})""").find(ascii)
+        if (m != null) {
+            return "${m.groupValues[1].padStart(2, '0')}/${m.groupValues[2].padStart(2, '0')}/${m.groupValues[3]}"
+        }
+        return ""
     }
 
     /** Robust parse: accepts entries[] / cells{} / extractedCells{} / values{} / flat s1_ object. */
@@ -195,8 +309,10 @@ object GeminiPhotoReader {
         t = sb.toString().replace("O", "0").replace("o", "0").replace("l", "1").replace("I", "1")
         val d = t.toDoubleOrNull() ?: return ""
         if (d < 0) return ""
-        // year-only cell values are not counts
-        if (t.length == 4 && t.toIntOrNull() in 1950..2100) return ""
+        // v1.4: year guard REMOVED from Gemini path. Gemini already scoped this
+        // value as a data cell (entries[] field), so a 4-digit count like 2025
+        // is legitimate data, not a header year. Header/year filtering lives in
+        // the ML Kit offline reader (normalizeTokenNumber), not here.
         return if (d == d.toLong().toDouble()) d.toLong().toString() else d.toString()
     }
 
@@ -237,7 +353,11 @@ object GeminiPhotoReader {
         - Section 4 fees rows: s1_t4_r1_* DURING THE MONTH, s1_t4_r2_* UPTO LAST MONTH with _c1.._c6 (fee charged/not charged counts). Do NOT return totals (c7/c8 are auto).
         - Month and Date fields at top: return "month" (English month name like "January") and "date" (dd/MM/yyyy).
 
-        For Sex Sorted / Conventional / Vaccination sheets, use the equivalent s2_/s3_/s4_ cell IDs for the numbers visible in the photo (breeds HS/BQ/FMD etc. for Vaccination, cattle/buffalo breed columns for Breeding sheets). Only return IDs you are sure about.
+        Sex Sorted (s2_) / Conventional (s3_) breeding field list — use these exact IDs (same columns for both, prefix s2_ or s3_):
+        Columns: _r0_c1=Gir, _r0_c2=Rathi, _r0_c3=Tharparkar, _r0_c4=Sahiwal, _r0_c5=Kankrej, _r0_c6=Other, _r0_c7=HF Cross, _r0_c8=Jersey, _r0_c9=Other breed (if distinct printed column), _r0_c10=Total inseminated (IF printed as data, else omit), _r0_c12=Murrah, _r0_c13=Surti, _r0_c16/17/18 = remaining breed columns as printed (use exact _cN shown in header). Do NOT return auto-computed totals (_c11,_c14,_c15,_c17 style summary IDs the app calculates). Month field: s2_month / s3_month.
+        Vaccination (s4_) field list — use these exact IDs:
+        Rows: _r1_ = Institutional (main row), _c1_ = Camps row, _out_ = Outbreak row. Columns per row: _c2=HS, _c4=BQ, _c6=FMD, _c8=Cattle total vaccines (if data), _c10=Brucella, _c12=LSD, _c13=ET, _c16=PPR, _c18=ARV, _c21=CSF, _c22=Other vaccines. Do NOT return auto totals (_c23,_c27,_c31,_c32 style IDs the app calculates). Month field: s4_month.
+        Only return IDs you are sure about. If unsure of the exact column, omit it rather than inventing an ID.
 
         OUTPUT FORMAT: Reply with ONLY valid JSON, no markdown, no extra text, exactly in this shape:
         {"sheet":"s1","month":"January","date":"15/08/2026","entries":[{"field":"s1_t1_c0","value":"25"},{"field":"s1_t1_c1","value":"4"}]}
