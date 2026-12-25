@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.MedicalServices
 import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Undo
 import androidx.compose.material.icons.filled.Vaccines
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
@@ -289,17 +290,66 @@ fun VetMprHomeScreen(viewModel: VetMprViewModel) {
                 }
             }
 
-            // 6) Active Official Proforma Header Strip
+            // 5b) Undo banner (restores state before last Photo Apply or Clear in 1 tap!)
+            if (state.canUndo) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color(0xFFFFF8E1),
+                    border = BorderStroke(1.dp, Color(0xFFFFE082)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = state.undoLabel.ifBlank { "पिछला डेटा वापस लाएं" },
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                            color = Color(0xFF795500),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            onClick = { viewModel.undoLastAction() },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            modifier = Modifier.testTag("undo_last_action_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Undo,
+                                contentDescription = "Undo",
+                                tint = Color(0xFFB45309),
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "वापस लाएं",
+                                color = Color(0xFFB45309),
+                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 6) Active Official Proforma Header Strip + Visible Clear Button
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
                     Box(
                         modifier = Modifier
@@ -310,28 +360,58 @@ fun VetMprHomeScreen(viewModel: VetMprViewModel) {
                     Text(
                         text = "${state.activeSheet.shortTitle} • ${state.activeSheet.hindiHint}",
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onBackground
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 val filled = state.sheetFilledCounts[state.activeSheet] ?: 0
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = if (filled > 0) {
-                        MaterialTheme.colorScheme.tertiaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceVariant
-                    }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text(
-                        text = if (filled > 0) "$filled खाने भरे" else "खाली",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
                         color = if (filled > 0) {
-                            MaterialTheme.colorScheme.onTertiaryContainer
+                            MaterialTheme.colorScheme.tertiaryContainer
                         } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
+                            MaterialTheme.colorScheme.surfaceVariant
+                        }
+                    ) {
+                        Text(
+                            text = if (filled > 0) "$filled खाने" else "खाली",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = if (filled > 0) {
+                                MaterialTheme.colorScheme.onTertiaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = { showClearDialog = true },
+                        shape = RoundedCornerShape(20.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f)),
+                        contentPadding = PaddingValues(horizontal = 9.dp, vertical = 2.dp),
+                        modifier = Modifier
+                            .heightIn(min = 32.dp)
+                            .testTag("clear_data_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.DeleteSweep,
+                            contentDescription = "Clear data",
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(3.dp))
+                        Text(
+                            text = "साफ़ करें",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.error,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
 
@@ -385,19 +465,104 @@ fun VetMprHomeScreen(viewModel: VetMprViewModel) {
     }
 
     if (showClearDialog) {
+        val activeSheet = state.activeSheet
         AlertDialog(
             onDismissRequest = { showClearDialog = false },
             shape = RoundedCornerShape(20.dp),
-            title = { Text("नया महीना शुरू करें?") },
-            text = { Text("चारों प्रपत्रों के आँकड़े साफ़ हो जाएंगे। आपका केंद्र नाम, ब्लॉक और ज़िला सुरक्षित रहेंगे।") },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.clearAllData()
-                    showClearDialog = false
-                }) {
-                    Text("हाँ, डेटा साफ़ करें", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+            title = {
+                Text(
+                    text = "डेटा साफ़ करें (Clear Data)",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "चुनें कि आप क्या साफ़ करना चाहते हैं (गलती होने पर 'वापस लाएं' से फिर वापस आ जाएगा):",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    // Option 1: Active sheet ONLY
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        onClick = {
+                            viewModel.clearActiveSheet()
+                            showClearDialog = false
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("clear_active_sheet_option")
+                    ) {
+                        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                            Text(
+                                text = "सिर्फ़ ${activeSheet.shortTitle} साफ़ करें",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "${activeSheet.hindiHint} के आँकड़े हटेंगे • बाकी 3 प्रपत्र सुरक्षित रहेंगे",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    // Option 2: All 4 sheets (keep Centre details)
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
+                        onClick = {
+                            viewModel.clearAllData()
+                            showClearDialog = false
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("clear_all_sheets_option")
+                    ) {
+                        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                            Text(
+                                text = "चारों प्रपत्रों का डेटा साफ़ करें",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.error
+                            )
+                            Text(
+                                text = "नया महीना शुरू करें • केंद्र नाम, ब्लॉक और ज़िला सुरक्षित रहेंगे",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                        }
+                    }
+                    // Option 3: Full reset including Centre details (API key stays safe!)
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f)),
+                        onClick = {
+                            viewModel.clearAllIncludingCentre()
+                            showClearDialog = false
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("clear_everything_option")
+                    ) {
+                        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                            Text(
+                                text = "सब कुछ साफ़ करें (केंद्र विवरण सहित)",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.error
+                            )
+                            Text(
+                                text = "बिल्कुल खाली नया फॉर्म • आपकी saved API Key सुरक्षित रहेगी",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                        }
+                    }
                 }
             },
+            confirmButton = {},
             dismissButton = {
                 TextButton(onClick = { showClearDialog = false }) { Text("रद्द करें") }
             }

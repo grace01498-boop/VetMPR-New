@@ -58,13 +58,17 @@ data class VetMprUiState(
     val keyVerified: Boolean = false,
     val verifiedModel: String = "",
     val thinkingMode: AiThinkingMode = AiThinkingMode.BALANCED,
-    val isTestingKey: Boolean = false
+    val isTestingKey: Boolean = false,
+    val canUndo: Boolean = false,
+    val undoLabel: String = ""
 )
 
 class VetMprViewModel(
     private val appContext: Context,
     private val aiExtractor: RegisterAiExtractor
 ) : ViewModel() {
+
+    private var undoSnapshot: Pair<Map<String, String>, Set<String>>? = null
 
     private val initialKey = GeminiKeyStore.load(appContext)
     private val _uiState = MutableStateFlow(
@@ -200,9 +204,11 @@ class VetMprViewModel(
             }
             val computed = MprCalculator.recalculate(merged)
             FormStore.save(appContext, merged)
+            val updatedAiKeys = if (cleanedValue.isEmpty()) state.aiFilledKeys - cellId else state.aiFilledKeys
             state.copy(
                 editableCells = merged,
                 computedCells = computed,
+                aiFilledKeys = updatedAiKeys,
                 sheetFilledCounts = computeSheetCounts(merged),
                 kpiSummary = MprCalculator.computeKpiSummary(computed)
             )
@@ -593,6 +599,7 @@ class VetMprViewModel(
             return
         }
         _uiState.update { state ->
+            undoSnapshot = Pair(state.editableCells.toMap(), state.aiFilledKeys.toSet())
             val merged = state.editableCells.toMutableMap()
             val appliedKeys = LinkedHashSet<String>()
 
@@ -642,8 +649,10 @@ class VetMprViewModel(
                 sheetFilledCounts = computeSheetCounts(merged),
                 kpiSummary = MprCalculator.computeKpiSummary(computed),
                 pendingReview = null,
+                canUndo = true,
+                undoLabel = "पिछला डेटा वापस लाएं (फ़ोटो से पहले वाला)",
                 aiState = AiExtractionState.Success(appliedKeys.size, breakdownText),
-                statusBanner = "✅ ${appliedKeys.size} खाने $modeText भरे गए — $breakdownText। अब चारों शीट देख कर Print / Download कर सकते हैं।",
+                statusBanner = "✅ ${appliedKeys.size} खाने $modeText भरे गए — $breakdownText। गलत लगा हो तो 'वापस लाएं' या 'साफ़ करें' दबाएं।",
                 statusIsError = false
             )
         }
@@ -663,9 +672,70 @@ class VetMprViewModel(
         }
     }
 
-    /** Clears monthly data while keeping saved Centre Name, Block & District intact! */
+    /** Clears ONLY the currently selected sheet while preserving all other 3 sheets & Centre profile. */
+    fun clearActiveSheet() {
+        val state = _uiState.value
+        val sheet = state.activeSheet
+        undoSnapshot = Pair(state.editableCells.toMap(), state.aiFilledKeys.toSet())
+        val prefix = when (sheet) {
+            MprSheet.TREATMENT -> "s1_"
+            MprSheet.SEX_SORTED -> "s2_"
+            MprSheet.CONVENTIONAL -> "s3_"
+            MprSheet.VACCINATION -> "s4_"
+        }
+        val kept = state.editableCells.toMutableMap()
+        val keysToRemove = kept.keys.filter { it.startsWith(prefix) }
+        keysToRemove.forEach { kept.remove(it) }
+
+        // Restore synced Centre header fields so PDF/sheet headers stay consistent.
+        val center = kept["meta_center"].orEmpty()
+        val district = kept["meta_district"].orEmpty()
+        val month = kept["meta_month"].orEmpty()
+        val date = kept["meta_date"].orEmpty()
+        when (sheet) {
+            MprSheet.TREATMENT -> {
+                if (center.isNotBlank()) kept["s1_t1_lbl"] = center
+                if (month.isNotBlank()) kept["s1_month"] = month
+                if (date.isNotBlank()) kept["s1_date"] = date
+            }
+            MprSheet.SEX_SORTED -> {
+                if (center.isNotBlank()) kept["s2_office"] = center
+                if (district.isNotBlank()) kept["s2_district"] = district
+                if (month.isNotBlank()) kept["s2_month"] = month
+            }
+            MprSheet.CONVENTIONAL -> {
+                if (center.isNotBlank()) kept["s3_office"] = center
+                if (district.isNotBlank()) kept["s3_district"] = district
+                if (month.isNotBlank()) kept["s3_month"] = month
+            }
+            MprSheet.VACCINATION -> {
+                if (district.isNotBlank()) kept["s4_dist"] = district
+                if (month.isNotBlank()) kept["s4_month"] = month
+            }
+        }
+        val remainingAi = state.aiFilledKeys.filterNot { it.startsWith(prefix) }.toSet()
+        FormStore.save(appContext, kept)
+        val computed = MprCalculator.recalculate(kept)
+        _uiState.update {
+            it.copy(
+                editableCells = kept,
+                computedCells = computed,
+                aiFilledKeys = remainingAi,
+                sheetFilledCounts = computeSheetCounts(kept),
+                kpiSummary = MprCalculator.computeKpiSummary(computed),
+                canUndo = true,
+                undoLabel = "${sheet.shortTitle} का डेटा वापस लाएं",
+                statusBanner = "🗑 सिर्फ़ ${sheet.shortTitle} (${sheet.hindiHint}) का डेटा साफ़ हो गया — बाकी 3 प्रपत्र सुरक्षित हैं।",
+                statusIsError = false
+            )
+        }
+    }
+
+    /** Clears monthly data across all 4 sheets while keeping saved Centre Name, Block & District intact! */
     fun clearAllData() {
-        val prev = _uiState.value.editableCells
+        val state = _uiState.value
+        undoSnapshot = Pair(state.editableCells.toMap(), state.aiFilledKeys.toSet())
+        val prev = state.editableCells
         val kept = LinkedHashMap<String, String>(MprCalculator.defaultInitialCells)
         val center = prev["meta_center"].orEmpty()
         val district = prev["meta_district"].orEmpty()
@@ -697,8 +767,58 @@ class VetMprViewModel(
                 photos = emptyList(),
                 pendingReview = null,
                 progressText = "",
+                canUndo = true,
+                undoLabel = "चारों प्रपत्रों का डेटा वापस लाएं",
                 aiState = AiExtractionState.Idle,
-                statusBanner = "महीने का डेटा साफ़ कर दिया गया है (केंद्र का विवरण सुरक्षित रखा गया है)।",
+                statusBanner = "🗑 चारों प्रपत्रों का डेटा साफ़ कर दिया गया है (केंद्र का विवरण सुरक्षित है)। गलती से हुआ हो तो 'वापस लाएं' दबाएं।",
+                statusIsError = false
+            )
+        }
+    }
+
+    /** Full factory reset of all 4 sheets AND Centre Name, Block, District, Month, Date (keeps saved API key safe!). */
+    fun clearAllIncludingCentre() {
+        val state = _uiState.value
+        undoSnapshot = Pair(state.editableCells.toMap(), state.aiFilledKeys.toSet())
+        FormStore.clear(appContext)
+        val empty = emptyMap<String, String>()
+        val computed = MprCalculator.recalculate(empty)
+        _uiState.update {
+            it.copy(
+                editableCells = empty,
+                computedCells = computed,
+                aiFilledKeys = emptySet(),
+                sheetFilledCounts = computeSheetCounts(empty),
+                kpiSummary = MprCalculator.computeKpiSummary(computed),
+                photos = emptyList(),
+                pendingReview = null,
+                progressText = "",
+                canUndo = true,
+                undoLabel = "पूरा डेटा वापस लाएं",
+                aiState = AiExtractionState.Idle,
+                statusBanner = "🗑 सब कुछ साफ़ हो गया (केंद्र विवरण सहित)। आपकी saved API Key सुरक्षित है।",
+                statusIsError = false
+            )
+        }
+    }
+
+    /** Restores the exact form state before the last Clear or Photo Apply action. */
+    fun undoLastAction() {
+        val snap = undoSnapshot ?: return
+        val (prevCells, prevAiKeys) = snap
+        undoSnapshot = null
+        FormStore.save(appContext, prevCells)
+        val computed = MprCalculator.recalculate(prevCells)
+        _uiState.update {
+            it.copy(
+                editableCells = prevCells,
+                computedCells = computed,
+                aiFilledKeys = prevAiKeys,
+                sheetFilledCounts = computeSheetCounts(prevCells),
+                kpiSummary = MprCalculator.computeKpiSummary(computed),
+                canUndo = false,
+                undoLabel = "",
+                statusBanner = "↩ पिछला डेटा वापस आ गया है।",
                 statusIsError = false
             )
         }

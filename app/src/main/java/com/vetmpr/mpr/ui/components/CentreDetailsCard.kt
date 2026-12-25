@@ -13,11 +13,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apartment
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -139,6 +141,17 @@ fun CentreDetailsCard(
                         label = { Text("पशुचिकित्सा केंद्र / संस्था का नाम (Centre Name)") },
                         placeholder = { Text("जैसे: VH / Sub Center / Polyclinic...") },
                         singleLine = true,
+                        trailingIcon = {
+                            if (centerName.isNotEmpty()) {
+                                IconButton(onClick = { onCenterNameChange("") }) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Clear centre name",
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        },
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -153,6 +166,17 @@ fun CentreDetailsCard(
                             onValueChange = { onBlockChange(it.take(50)) },
                             label = { Text("ब्लॉक / तहसील") },
                             singleLine = true,
+                            trailingIcon = {
+                                if (block.isNotEmpty()) {
+                                    IconButton(onClick = { onBlockChange("") }) {
+                                        Icon(
+                                            imageVector = Icons.Default.Close,
+                                            contentDescription = "Clear block",
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            },
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .weight(1f)
@@ -163,6 +187,17 @@ fun CentreDetailsCard(
                             onValueChange = { onDistrictChange(it.take(50)) },
                             label = { Text("ज़िला (District)") },
                             singleLine = true,
+                            trailingIcon = {
+                                if (district.isNotEmpty()) {
+                                    IconButton(onClick = { onDistrictChange("") }) {
+                                        Icon(
+                                            imageVector = Icons.Default.Close,
+                                            contentDescription = "Clear district",
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            },
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .weight(1f)
