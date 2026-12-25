@@ -380,7 +380,7 @@ class RegisterAiExtractor {
                 suspendCancellableCoroutine<Text> { cont ->
                     dev.process(image)
                         .addOnSuccessListener { t -> cont.resume(t) }
-                        .addOnFailureListener { cont.resume(Text("", emptyList())) }
+                        .addOnFailureListener { cont.resume(Text("", emptyList<Text.TextBlock>())) }
                 }
             } finally {
                 dev.close()
@@ -397,7 +397,7 @@ class RegisterAiExtractor {
                 suspendCancellableCoroutine<Text> { cont ->
                     latin.process(image)
                         .addOnSuccessListener { t -> cont.resume(t) }
-                        .addOnFailureListener { cont.resume(Text("", emptyList())) }
+                        .addOnFailureListener { cont.resume(Text("", emptyList<Text.TextBlock>())) }
                 }
             } finally {
                 latin.close()
