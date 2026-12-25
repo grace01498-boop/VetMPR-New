@@ -239,6 +239,8 @@ fun VetMprHomeScreen(viewModel: VetMprViewModel) {
                 onAnalyzeClick = { viewModel.analyzePhotosAndFill() },
                 geminiSaved = state.geminiSaved,
                 maskedKey = state.maskedKey,
+                keyVerified = state.keyVerified,
+                verifiedModel = state.verifiedModel,
                 thinkingMode = state.thinkingMode,
                 isTestingKey = state.isTestingKey,
                 onSaveKey = { viewModel.saveGeminiKey(it) },

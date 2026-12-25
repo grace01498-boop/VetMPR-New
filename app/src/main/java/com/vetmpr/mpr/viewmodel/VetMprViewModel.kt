@@ -55,6 +55,8 @@ data class VetMprUiState(
     val statusIsError: Boolean = false,
     val geminiSaved: Boolean = false,
     val maskedKey: String = "",
+    val keyVerified: Boolean = false,
+    val verifiedModel: String = "",
     val thinkingMode: AiThinkingMode = AiThinkingMode.BALANCED,
     val isTestingKey: Boolean = false
 )
@@ -64,10 +66,13 @@ class VetMprViewModel(
     private val aiExtractor: RegisterAiExtractor
 ) : ViewModel() {
 
+    private val initialKey = GeminiKeyStore.load(appContext)
     private val _uiState = MutableStateFlow(
         VetMprUiState(
-            geminiSaved = GeminiKeyStore.load(appContext).isNotEmpty(),
-            maskedKey = GeminiKeyStore.maskedPreview(GeminiKeyStore.load(appContext)),
+            geminiSaved = initialKey.isNotEmpty(),
+            maskedKey = GeminiKeyStore.maskedPreview(initialKey),
+            keyVerified = GeminiKeyStore.isVerified(appContext),
+            verifiedModel = GeminiKeyStore.verifiedModel(appContext),
             thinkingMode = GeminiKeyStore.loadMode(appContext),
             sheetFilledCounts = computeSheetCounts(MprCalculator.defaultInitialCells)
         )
@@ -204,22 +209,62 @@ class VetMprViewModel(
         }
     }
 
-    // ==================== OPTIONAL CLOUD AI KEY ====================
+    // ==================== ONE-TIME CLOUD AI KEY (SAVES PERMANENTLY) ====================
 
     fun saveGeminiKey(key: String) {
-        val trimmed = key.trim()
-        GeminiKeyStore.save(appContext, trimmed)
-        val saved = trimmed.isNotEmpty()
+        val clean = GeminiKeyStore.save(appContext, key)
+        if (clean.isEmpty()) {
+            _uiState.update {
+                it.copy(
+                    geminiSaved = false,
+                    maskedKey = "",
+                    keyVerified = false,
+                    verifiedModel = "",
+                    isTestingKey = false,
+                    statusBanner = "API Key खाली है — कृपया Google AI Studio से Key कॉपी करके पेस्ट करें।",
+                    statusIsError = true
+                )
+            }
+            return
+        }
+        val masked = GeminiKeyStore.maskedPreview(clean)
         _uiState.update {
             it.copy(
-                geminiSaved = saved,
-                maskedKey = GeminiKeyStore.maskedPreview(trimmed),
-                statusBanner = if (saved) {
-                    "✅ Optional Cloud AI Key saved (${GeminiKeyStore.maskedPreview(trimmed)}) — photo scan mein Gemini 3.8 AI active hai!"
-                } else {
-                    "Offline Table + Diary AI active (बिना API Key)।"
-                },
+                geminiSaved = true,
+                maskedKey = masked,
+                keyVerified = false,
+                verifiedModel = "",
+                isTestingKey = true,
+                statusBanner = "Key स्थायी रूप से सेव हो गई ($masked) — ऑटो-वेरिफाई हो रहा है...",
                 statusIsError = false
+            )
+        }
+        // Auto-verify right away in the same tap; NEVER clear the saved key on network errors.
+        viewModelScope.launch {
+            val result = GeminiPhotoReader.testApiKey(clean)
+            result.fold(
+                onSuccess = { modelUsed ->
+                    GeminiKeyStore.markVerified(appContext, modelUsed)
+                    _uiState.update {
+                        it.copy(
+                            isTestingKey = false,
+                            keyVerified = true,
+                            verifiedModel = modelUsed,
+                            statusBanner = "✅ AI चालू हो गया ($modelUsed • $masked) — अब बार-बार Key डालने की ज़रूरत नहीं!",
+                            statusIsError = false
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(
+                            isTestingKey = false,
+                            keyVerified = false,
+                            statusBanner = "Key सेव है ($masked), पर अभी वेरिफाई नहीं हुई: ${err.message}",
+                            statusIsError = true
+                        )
+                    }
+                }
             )
         }
     }
@@ -230,7 +275,10 @@ class VetMprViewModel(
             it.copy(
                 geminiSaved = false,
                 maskedKey = "",
-                statusBanner = "Cloud AI Key hata di gayi. Ab offline 2D Table + Diary AI chalega.",
+                keyVerified = false,
+                verifiedModel = "",
+                isTestingKey = false,
+                statusBanner = "Cloud AI Key हटा दी गई। चाहें तो नई Key एक बार सेव करें या Offline Table AI इस्तेमाल करें।",
                 statusIsError = false
             )
         }
@@ -251,25 +299,29 @@ class VetMprViewModel(
         val key = GeminiKeyStore.load(appContext)
         if (key.isEmpty()) {
             _uiState.update {
-                it.copy(statusBanner = "Pehle optional Gemini API key paste karke Save karein.", statusIsError = true)
+                it.copy(statusBanner = "पहले Google AI API Key पेस्ट करके Save & Activate दबाएं।", statusIsError = true)
             }
             return
         }
+        val masked = GeminiKeyStore.maskedPreview(key)
         viewModelScope.launch {
             _uiState.update {
                 it.copy(
                     isTestingKey = true,
-                    statusBanner = "Gemini API key verify ki ja rahi hai...",
+                    statusBanner = "AI Key ($masked) वेरिफाई की जा रही है...",
                     statusIsError = false
                 )
             }
             val result = GeminiPhotoReader.testApiKey(key)
             result.fold(
                 onSuccess = { modelUsed ->
+                    GeminiKeyStore.markVerified(appContext, modelUsed)
                     _uiState.update {
                         it.copy(
                             isTestingKey = false,
-                            statusBanner = "✅ Key sahi hai! Connected model: $modelUsed",
+                            keyVerified = true,
+                            verifiedModel = modelUsed,
+                            statusBanner = "✅ Key वेरिफाइड है! Connected model: $modelUsed ($masked)",
                             statusIsError = false
                         )
                     }
@@ -278,7 +330,8 @@ class VetMprViewModel(
                     _uiState.update {
                         it.copy(
                             isTestingKey = false,
-                            statusBanner = "❌ Key test fail: ${err.message}",
+                            keyVerified = false,
+                            statusBanner = "⚠ Key सेव है ($masked), जाँच असफल: ${err.message}",
                             statusIsError = true
                         )
                     }

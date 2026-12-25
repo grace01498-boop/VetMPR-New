@@ -158,15 +158,15 @@ class RegisterAiExtractor {
         targetSheet: MprSheet? = null,
         onProgress: ((current: Int, total: Int) -> Unit)? = null
     ): Result<RegisterExtractionOutput> {
-        val key = apiKey.trim()
+        val key = GeminiKeyStore.sanitizeKey(apiKey)
         if (key.isEmpty()) return extractFromPhotos(photos, targetSheet, onProgress)
-        val gemini = GeminiPhotoReader.extract(photos, key, thinkingMode, onProgress)
+        val gemini = GeminiPhotoReader.extract(photos, key, thinkingMode, targetSheet, onProgress)
         if (gemini.isSuccess) return gemini
         val geminiError = gemini.exceptionOrNull()?.message ?: "Gemini error"
         val mlkit = extractFromPhotos(photos, targetSheet, onProgress)
         return if (mlkit.isSuccess) {
             val base = mlkit.getOrNull()!!
-            val note = "⚠ Cloud AI error: $geminiError\nOffline Table AI se padha gaya — Review mein verify karein.\n\n" + base.recognizedText
+            val note = "⚠ Cloud AI नहीं चला ($geminiError)\nआपकी saved Key सुरक्षित है — फ़िलहाल Offline Table AI से पढ़ा गया है, Review में जाँच लें।\n\n" + base.recognizedText
             Result.success(base.copy(recognizedText = note))
         } else {
             Result.failure(IllegalStateException(geminiError))
@@ -182,13 +182,13 @@ class RegisterAiExtractor {
         if (text.isEmpty()) {
             return Result.failure(IllegalArgumentException("Pehle kuch likhein, paste karein ya mic se bolkar text banayein."))
         }
-        val key = apiKey.trim()
+        val key = GeminiKeyStore.sanitizeKey(apiKey)
         if (key.isNotEmpty()) {
             val aiResult = GeminiPhotoReader.extractFromText(text, key, AiThinkingMode.FAST)
             if (aiResult.isSuccess) return aiResult
             val errMsg = aiResult.exceptionOrNull()?.message.orEmpty()
             val local = parseMultiSegmentText(text, targetSheet)
-            val note = "⚠ Cloud AI error: $errMsg\nOffline parser se padha gaya:\n$text"
+            val note = "⚠ Cloud AI नहीं चला ($errMsg)\nआपकी saved Key सुरक्षित है — Offline parser से पढ़ा गया:\n$text"
             return Result.success(local.copy(recognizedText = note))
         }
         return Result.success(parseMultiSegmentText(text, targetSheet).copy(recognizedText = text))
