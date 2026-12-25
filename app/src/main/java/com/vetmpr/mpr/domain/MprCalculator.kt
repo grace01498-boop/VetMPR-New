@@ -126,8 +126,8 @@ object MprCalculator {
             val hasAdm = anyHas(listOf("${prefix}_c8", "${prefix}_c10")) // A2/A3 typed
             val totDm = a1 + num("${prefix}_c8") + num("${prefix}_c10")
             setIf("${prefix}_c12", hasSpecies || hasAdm, totDm)          // A1+A2+A3
-            // B3 (c13) is typed; Upto This Month only when B3 is typed!
-            setIf("${prefix}_c14", (hasSpecies || hasAdm) && has("${prefix}_c13"), totDm + num("${prefix}_c13"))
+            // B3 (c13) is typed; Upto This Month computes whenever B3 is typed
+            setIf("${prefix}_c14", has("${prefix}_c13"), totDm + num("${prefix}_c13"))
             val mIds = listOf("${prefix}_c15", "${prefix}_c16", "${prefix}_c17")
             val fIds = listOf("${prefix}_c19", "${prefix}_c20", "${prefix}_c21")
             val mTot = mIds.sumOf { num(it) }
@@ -152,7 +152,7 @@ object MprCalculator {
             val spIds = (0..6).map { "s1_t3_r${r}_c$it" }
             val sp = spIds.sumOf { num(it) }
             setIf("s1_t3_r${r}_c7", anyHas(spIds), sp)
-            setIf("s1_t3_r${r}_c9", anyHas(spIds) && has("s1_t3_r${r}_c8"), sp + num("s1_t3_r${r}_c8"))
+            setIf("s1_t3_r${r}_c9", has("s1_t3_r${r}_c8"), sp + num("s1_t3_r${r}_c8"))
             val mIds = listOf("s1_t3_r${r}_c10", "s1_t3_r${r}_c11", "s1_t3_r${r}_c12")
             val fIds = listOf("s1_t3_r${r}_c14", "s1_t3_r${r}_c15", "s1_t3_r${r}_c16")
             val mTot = mIds.sumOf { num(it) }
@@ -193,7 +193,7 @@ object MprCalculator {
             setIf("s2_r${r}_c14", anyHas(buffIds), buff)
             val gt = cow + buff
             setIf("s2_r${r}_c15", anyHas(cowIds) || anyHas(buffIds), gt)
-            setIf("s2_r${r}_c17", (anyHas(cowIds) || anyHas(buffIds)) && has("s2_r${r}_c16"), gt + num("s2_r${r}_c16"))
+            setIf("s2_r${r}_c17", has("s2_r${r}_c16"), gt + num("s2_r${r}_c16"))
         }
         for (c in 1..17) {
             setIf("s2_r5_c$c", anyHas(listOf("s2_r3_c$c", "s2_r4_c$c")), num("s2_r3_c$c") + num("s2_r4_c$c"))
@@ -216,7 +216,7 @@ object MprCalculator {
             setIf("s3_r${r}_c14", anyHas(buffIds), buff)
             val gt = cow + buff
             setIf("s3_r${r}_c15", anyHas(cowIds) || anyHas(buffIds), gt)
-            setIf("s3_r${r}_c17", (anyHas(cowIds) || anyHas(buffIds)) && has("s3_r${r}_c16"), gt + num("s3_r${r}_c16"))
+            setIf("s3_r${r}_c17", has("s3_r${r}_c16"), gt + num("s3_r${r}_c16"))
         }
         for (c in 1..17) {
             setIf("s3_r5_c$c", anyHas(listOf("s3_r3_c$c", "s3_r4_c$c")), num("s3_r3_c$c") + num("s3_r4_c$c"))
@@ -276,7 +276,7 @@ object MprCalculator {
             val ids = s4Prefixes.map { "${it}_c$c" }
             val dm = ids.sumOf { num(it) }
             setIf("s4_tot_dm_c$c", anyHas(ids), dm)
-            setIf("s4_tot_tm_c$c", anyHas(ids) && has("s4_tot_lm_c$c"), dm + num("s4_tot_lm_c$c"))
+            setIf("s4_tot_tm_c$c", has("s4_tot_lm_c$c"), dm + num("s4_tot_lm_c$c"))
         }
 
         for (c in 2..23) {

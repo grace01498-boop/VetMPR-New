@@ -3,15 +3,18 @@ package com.vetmpr.mpr.ui.components
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,33 +23,38 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,11 +71,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
+import androidx.exifinterface.media.ExifInterface
 import com.vetmpr.mpr.R
+import com.vetmpr.mpr.data.AiThinkingMode
 import com.vetmpr.mpr.model.AiExtractionState
 import com.vetmpr.mpr.model.CapturedRegisterPhoto
 import kotlinx.coroutines.Dispatchers
@@ -81,26 +93,36 @@ fun PhotoScannerCard(
     aiState: AiExtractionState,
     statusBanner: String,
     statusIsError: Boolean,
+    progressText: String,
     onPhotosAdded: (List<Bitmap>) -> Unit,
     onPhotoRemoved: (String) -> Unit,
+    onClearPhotos: () -> Unit,
     onAnalyzeClick: () -> Unit,
     geminiSaved: Boolean = false,
+    maskedKey: String = "",
+    thinkingMode: AiThinkingMode = AiThinkingMode.BALANCED,
+    isTestingKey: Boolean = false,
     onSaveKey: (String) -> Unit = {},
+    onClearKey: () -> Unit = {},
+    onTestKey: () -> Unit = {},
+    onThinkingModeChange: (AiThinkingMode) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var zoomedPhoto by remember { mutableStateOf<CapturedRegisterPhoto?>(null) }
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
+    var showAiSettings by remember { mutableStateOf(!geminiSaved) }
+    var keyVisible by remember { mutableStateOf(false) }
 
-    // Zero-permission Android Photo Picker (Play Policy compliant)
+    // Zero-permission Android Photo Picker (up to 8 photos — can upload all 4 proformas at once!)
     val galleryLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 8)
     ) { uris ->
         if (uris.isNotEmpty()) {
             scope.launch {
                 val decoded = withContext(Dispatchers.IO) {
-                    uris.mapNotNull { decodeScaledBitmap(context, it) }
+                    uris.mapNotNull { decodeScaledOrientedBitmap(context, it, maxDim = 2048) }
                 }
                 if (decoded.isNotEmpty()) {
                     onPhotosAdded(decoded)
@@ -109,14 +131,16 @@ fun PhotoScannerCard(
         }
     }
 
-    // Zero-permission Camera capture via FileProvider
+    // Zero-permission Camera capture via FileProvider with EXIF auto-rotation
     val cameraLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture()
     ) { success ->
         val uri = pendingCameraUri
         if (success && uri != null) {
             scope.launch {
-                val bmp = withContext(Dispatchers.IO) { decodeScaledBitmap(context, uri) }
+                val bmp = withContext(Dispatchers.IO) {
+                    decodeScaledOrientedBitmap(context, uri, maxDim = 2048)
+                }
                 if (bmp != null) {
                     onPhotosAdded(listOf(bmp))
                 }
@@ -130,7 +154,7 @@ fun PhotoScannerCard(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+        border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(
@@ -139,6 +163,7 @@ fun PhotoScannerCard(
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            // Header row with AI engine badge + Settings toggle
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -146,7 +171,8 @@ fun PhotoScannerCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
                     Surface(
                         shape = RoundedCornerShape(8.dp),
@@ -168,35 +194,139 @@ fun PhotoScannerCard(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = stringResource(R.string.scanner_subtitle),
+                            text = if (geminiSaved) {
+                                "✨ Gemini 3.8 AI active • 4 प्रपत्रों में ऑटो-राउटिंग"
+                            } else {
+                                "Offline OCR (Hindi + English) • AI के लिए Key जोड़ें"
+                            },
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = if (geminiSaved) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
+                IconButton(onClick = { showAiSettings = !showAiSettings }) {
+                    Icon(
+                        imageVector = Icons.Default.Settings,
+                        contentDescription = "AI Settings",
+                        tint = if (geminiSaved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
 
-            // Gemini API key (user paste once; stored on phone only)
-            var keyText by remember { mutableStateOf("") }
-            OutlinedTextField(
-                value = keyText,
-                onValueChange = { keyText = it },
-                label = { Text("Gemini API Key (aistudio.google.com se copy karke paste karein)") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth().testTag("gemini_api_key_field")
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = if (geminiSaved) "✅ Key saved — ab photo scan direct Google AI se chalega" else "Save dabayein taaki key phone mein store ho.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (geminiSaved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f)
-                )
-                TextButton(onClick = { onSaveKey(keyText); keyText = "" }) { Text("Save") }
+            // Collapsible Gemini AI Settings
+            AnimatedVisibility(visible = showAiSettings) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        var keyText by remember { mutableStateOf("") }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = if (geminiSaved) "✅ Gemini Key Saved ($maskedKey)" else "Gemini API Key (aistudio.google.com)",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = if (geminiSaved) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface
+                            )
+                            if (geminiSaved) {
+                                TextButton(
+                                    onClick = onClearKey,
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                                ) {
+                                    Text("Remove", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+
+                        OutlinedTextField(
+                            value = keyText,
+                            onValueChange = { keyText = it },
+                            label = {
+                                Text(
+                                    if (geminiSaved) "Nayi key paste karke replace karein" else "API Key paste karein (AIza...)"
+                                )
+                            },
+                            singleLine = true,
+                            visualTransformation = if (keyVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                            trailingIcon = {
+                                IconButton(onClick = { keyVisible = !keyVisible }) {
+                                    Icon(
+                                        imageVector = if (keyVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                        contentDescription = "Toggle key visibility"
+                                    )
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("gemini_api_key_field")
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Button(
+                                onClick = {
+                                    if (keyText.trim().isNotEmpty()) {
+                                        onSaveKey(keyText.trim())
+                                        keyText = ""
+                                    }
+                                },
+                                enabled = keyText.trim().isNotEmpty(),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Save Key", style = MaterialTheme.typography.labelMedium)
+                            }
+                            OutlinedButton(
+                                onClick = onTestKey,
+                                enabled = geminiSaved && !isTestingKey,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                if (isTestingKey) {
+                                    CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Testing...", style = MaterialTheme.typography.labelMedium)
+                                } else {
+                                    Text("Test Key", style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                        }
+
+                        // AI Accuracy / Speed Mode Chips
+                        Text(
+                            text = "AI Reading Mode:",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            AiThinkingMode.entries.forEach { mode ->
+                                FilterChip(
+                                    selected = thinkingMode == mode,
+                                    onClick = { onThinkingModeChange(mode) },
+                                    label = { Text(mode.label, style = MaterialTheme.typography.labelSmall) }
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             // Action Buttons Row
@@ -259,14 +389,33 @@ fun PhotoScannerCard(
 
             // Photo Thumbnail Strip
             if (photos.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "${photos.size}/8 फोटो तैयार (एक साथ चारों प्रपत्रों की फोटो चुन सकते हैं)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        onClick = onClearPhotos,
+                        enabled = !isExtracting,
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                    ) {
+                        Text("Clear photos", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                    }
+                }
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    items(photos, key = { it.id }) { photo ->
+                    itemsIndexed(photos, key = { _, p -> p.id }) { idx, photo ->
                         Box(
                             modifier = Modifier
-                                .size(width = 76.dp, height = 60.dp)
+                                .size(width = 82.dp, height = 64.dp)
                                 .clip(RoundedCornerShape(8.dp))
                                 .border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp))
                                 .clickable { zoomedPhoto = photo }
@@ -277,6 +426,18 @@ fun PhotoScannerCard(
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize()
                             )
+                            Surface(
+                                color = Color.Black.copy(alpha = 0.6f),
+                                shape = RoundedCornerShape(bottomEnd = 6.dp),
+                                modifier = Modifier.align(Alignment.TopStart)
+                            ) {
+                                Text(
+                                    text = "#${idx + 1}",
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                )
+                            }
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
@@ -320,7 +481,7 @@ fun PhotoScannerCard(
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = stringResource(R.string.status_extracting),
+                        text = progressText.ifBlank { stringResource(R.string.status_extracting) },
                         style = MaterialTheme.typography.labelLarge
                     )
                 } else {
@@ -331,7 +492,11 @@ fun PhotoScannerCard(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = stringResource(R.string.btn_fill_from_photos),
+                        text = if (photos.size > 1) {
+                            "${photos.size} फोटो से चारों शीट भरें"
+                        } else {
+                            stringResource(R.string.btn_fill_from_photos)
+                        },
                         style = MaterialTheme.typography.labelLarge
                     )
                 }
@@ -409,8 +574,23 @@ private fun createTempCaptureUri(context: Context): Uri {
     return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
 }
 
-private fun decodeScaledBitmap(context: Context, uri: Uri, maxDim: Int = 1600): Bitmap? {
+/**
+ * Decodes image at high resolution (up to 2048px) AND applies EXIF rotation
+ * so sideways/upside-down camera captures are straightened before AI/OCR reads them.
+ */
+private fun decodeScaledOrientedBitmap(context: Context, uri: Uri, maxDim: Int = 2048): Bitmap? {
     return try {
+        val orientation = try {
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                ExifInterface(stream).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_NORMAL
+                )
+            } ?: ExifInterface.ORIENTATION_NORMAL
+        } catch (_: Exception) {
+            ExifInterface.ORIENTATION_NORMAL
+        }
+
         val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         context.contentResolver.openInputStream(uri)?.use { stream ->
             BitmapFactory.decodeStream(stream, null, boundsOpts)
@@ -425,17 +605,43 @@ private fun decodeScaledBitmap(context: Context, uri: Uri, maxDim: Int = 1600): 
             BitmapFactory.decodeStream(stream, null, decodeOpts)
         } ?: return null
 
-        if (decoded.width <= maxDim && decoded.height <= maxDim) {
+        val scaled = if (decoded.width <= maxDim && decoded.height <= maxDim) {
             decoded
         } else {
             val scale = maxDim.toFloat() / maxOf(decoded.width, decoded.height).toFloat()
-            Bitmap.createScaledBitmap(
+            val out = Bitmap.createScaledBitmap(
                 decoded,
                 (decoded.width * scale).toInt().coerceAtLeast(1),
                 (decoded.height * scale).toInt().coerceAtLeast(1),
                 true
             )
+            if (out !== decoded && !decoded.isRecycled) decoded.recycle()
+            out
         }
+
+        val matrix = Matrix()
+        when (orientation) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+            ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.preScale(-1f, 1f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.preScale(1f, -1f)
+            ExifInterface.ORIENTATION_TRANSPOSE -> {
+                matrix.postRotate(90f)
+                matrix.preScale(-1f, 1f)
+            }
+            ExifInterface.ORIENTATION_TRANSVERSE -> {
+                matrix.postRotate(270f)
+                matrix.preScale(-1f, 1f)
+            }
+            else -> return scaled
+        }
+
+        val rotated = Bitmap.createBitmap(scaled, 0, 0, scaled.width, scaled.height, matrix, true)
+        if (rotated !== scaled && !scaled.isRecycled) scaled.recycle()
+        rotated
+    } catch (_: OutOfMemoryError) {
+        null
     } catch (_: Exception) {
         null
     }
