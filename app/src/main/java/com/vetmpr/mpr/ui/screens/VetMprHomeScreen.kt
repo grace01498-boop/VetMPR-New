@@ -98,9 +98,9 @@ fun VetMprHomeScreen(viewModel: VetMprViewModel) {
                     )
                     Text(
                         text = if (state.geminiSaved) {
-                            "✨ Gemini 3.8 AI • Saved (Phone)"
+                            "✨ Cloud AI + Offline Table AI • Saved"
                         } else {
-                            "Offline Hindi+English OCR • Saved (Phone)"
+                            "Offline Table + Diary AI (No API Key) • Saved"
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -149,15 +149,18 @@ fun VetMprHomeScreen(viewModel: VetMprViewModel) {
                 )
             }
 
-            // Primary AI Photo Scanner (multi-photo, auto-routes to all 4 proformas)
+            // Primary AI Photo Scanner (Offline-first 2D Table + Diary AI, optional Cloud AI)
             PhotoScannerCard(
                 photos = state.photos,
                 aiState = state.aiState,
                 statusBanner = state.statusBanner,
                 statusIsError = state.statusIsError,
                 progressText = state.progressText,
+                scanTargetSheet = state.scanTargetSheet,
+                onSelectTargetSheet = { viewModel.selectScanTargetSheet(it) },
                 onPhotosAdded = { viewModel.onPhotosAdded(it) },
                 onPhotoRemoved = { viewModel.onPhotoRemoved(it) },
+                onRotatePhoto = { viewModel.rotatePhoto90(it) },
                 onClearPhotos = { viewModel.clearPhotos() },
                 onAnalyzeClick = { viewModel.analyzePhotosAndFill() },
                 geminiSaved = state.geminiSaved,

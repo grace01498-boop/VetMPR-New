@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
@@ -71,10 +72,14 @@ fun ReviewDialog(
                 val sum = MprCalculator.parseNumber(merged[id]) + MprCalculator.parseNumber(v)
                 merged[id] = MprCalculator.formatNum(sum)
             } else {
-                merged[id] = v
+                merged[id] = if (MprFieldLabels.isTextField(id)) v else MprCalculator.formatNum(MprCalculator.parseNumber(v))
             }
         }
         MprCalculator.recalculate(merged)
+    }
+
+    val reconciliations = remember(previewMerged, review.ocrTotals) {
+        MprValidator.reconcileOcrTotals(previewMerged, review.ocrTotals)
     }
 
     val warnings = remember(previewMerged) {
@@ -105,12 +110,61 @@ fun ReviewDialog(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = review.recognizedText.take(450).ifBlank { "(khaali)" },
+                        text = review.recognizedText.take(400).ifBlank { "(khaali)" },
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(8.dp),
-                        maxLines = 5,
+                        maxLines = 4,
                         overflow = TextOverflow.Ellipsis
                     )
+                }
+
+                // Photo-vs-App Total Reconciliation Card
+                if (reconciliations.isNotEmpty()) {
+                    val allMatch = reconciliations.all { it.matches }
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (allMatch) {
+                            MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.85f)
+                        } else {
+                            MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f)
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = if (allMatch) "✅ टोटल मिलान: बिल्कुल सही!" else "⚠ Photo बनाम App टोटल जाँचें:",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = if (allMatch) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onErrorContainer
+                            )
+                            reconciliations.take(5).forEach { rec ->
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (rec.matches) Icons.Default.CheckCircle else Icons.Default.Warning,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(13.dp),
+                                        tint = if (rec.matches) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error
+                                    )
+                                    val msg = if (rec.matches) {
+                                        "${rec.label}: ${rec.appValue} = फोटो (${rec.photoValue})"
+                                    } else {
+                                        val sign = if (rec.diff > 0) "+" else ""
+                                        "${rec.label}: App ${rec.appValue} vs फोटो ${rec.photoValue} ($sign${MprCalculator.formatNum(rec.diff)})"
+                                    }
+                                    Text(
+                                        text = msg,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (rec.matches) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onErrorContainer,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
 
                 // Merge Mode Toggle (Replace vs Add)
@@ -140,7 +194,7 @@ fun ReviewDialog(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Breeding:", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        Text("AI Sheet:", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         FilterChip(
                             selected = groupedBySheet.containsKey(MprSheet.SEX_SORTED),
                             onClick = { onRemapBreedingSheet(MprSheet.SEX_SORTED) },
@@ -154,31 +208,21 @@ fun ReviewDialog(
                     }
                 }
 
-                // Validation warnings (show top 3 cleanly)
-                if (warnings.isNotEmpty()) {
+                // Validation warnings (show top 2)
+                if (warnings.isNotEmpty() && reconciliations.all { it.matches }) {
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            warnings.take(3).forEach { w ->
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Icon(Icons.Default.Warning, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.error)
-                                    Text(
-                                        text = "${MprFieldLabels.labelFor(w.cellId)}: ${w.message}",
-                                        color = MaterialTheme.colorScheme.onErrorContainer,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                            if (warnings.size > 3) {
+                        Column(modifier = Modifier.padding(7.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            warnings.take(2).forEach { w ->
                                 Text(
-                                    text = "+${warnings.size - 3} more checks",
+                                    text = "ℹ ${MprFieldLabels.labelFor(w.cellId)}: ${w.message}",
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -189,7 +233,7 @@ fun ReviewDialog(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 310.dp),
+                        .heightIn(max = 270.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     groupedBySheet.forEach { (sheet, entries) ->
@@ -217,15 +261,21 @@ fun ReviewDialog(
                         }
                         items(entries, key = { it.key }) { (id, value) ->
                             val existingVal = existingEditableCells[id].orEmpty()
+                            val isLowConf = id in review.lowConfidenceKeys
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 2.dp),
+                                    .background(
+                                        if (isLowConf) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f)
+                                        else MaterialTheme.colorScheme.surface,
+                                        RoundedCornerShape(6.dp)
+                                    )
+                                    .padding(horizontal = 4.dp, vertical = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = MprFieldLabels.labelFor(id),
+                                        text = MprFieldLabels.labelFor(id) + if (isLowConf) " ⚠ जाँचें" else "",
                                         style = MaterialTheme.typography.bodySmall,
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 2,

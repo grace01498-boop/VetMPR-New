@@ -734,17 +734,25 @@ object GeminiPhotoReader {
     """.trimIndent()
 
     private fun buildPhotoPrompt(pageLabel: String): String = """
-        You are an expert data-entry reader for official Rajasthan Animal Husbandry Department Veterinary MPR (2025-26) forms.
+        You are an expert data-entry reader for official Rajasthan Animal Husbandry Department Veterinary MPR (2025-26) forms AND handwritten monthly diary/notebook pages.
         Carefully read EVERY visible handwritten or printed data value in $pageLabel.
-        Convert Devanagari digits (०-९) to English digits (0-9). Never hallucinate or guess: if a cell is blank, dashed, or unreadable, omit it.
+        Convert Devanagari digits (०-९) to English digits (0-9). Evaluate inline sums like "13+6=19" or "10+2=12" to their exact total (19, 12).
+        Never hallucinate or guess: if a cell is blank, dashed ("-"), or unreadable, omit it.
         Ignore printed header numbers, SNOs, column index numbers (1..32), formula notes, and financial year "2025-26".
-        Read column alignment carefully from top headers down to the exact row! If a single photo contains data for multiple sheets (e.g. a handwritten diary page listing Treatment, AI, and Vaccination together), map EACH entry to its correct sheet prefix (s1_, s2_, s3_, or s4_).
-        NEVER return auto-calculated total cells marked [SKIP].
+        REAL-WORLD DIARY & PROFORMA RULES (CRITICAL):
+        - Date ranges like "16/10/26 to 15/11/26" or "16/9/26 - 15/10/26" use 2-digit years (26 -> 2026); return end date (dd/MM/yyyy) and end month ("November" / "October").
+        - Official gov form typos: "Pogress" (Progress), "Indegineous" (Indigenous), "Jersy" (Jersey), "Instiutions" (Institutions), "RKVY Genral", "RKVY Gushala", "Jdah sgnr" (Sex Sorted @Rs 70).
+        - Handwritten notebook pages may contain MULTIPLE sections on one page (e.g. AI on top + Treatment below) OR two open pages side-by-side (Left = Vaccination, Right = AI). Map EACH section to its exact sheet prefix (s1_, s2_, s3_, or s4_).
+        - Under Vaccination, ignore vial counts like "6V" / "10V" — ONLY record animal counts (Cow/Cattle -> HS Cattle c2, Buff -> HS Buff c3, etc.).
+        - Owner / Farmer categories: "OBC" or "GEN" or "General" map to OTH (Sheet 1 c17/c21, Sheet 4 c26/c30) or General (Sheet 2/3 ben_0_c2 / ben_1_c2). "(m)" means Male.
+        - "Online = 13" / "BP" under an AI section maps to Bharat Pashudhan Uploaded (bp2), and total AI count maps to bp1 and f1_dm.
+        - Sheet 4 grey shaded "Amount deposite" rows are NOT stock rows; Stock starts at "Balance as on 1st April / Previous month".
+        - NEVER return auto-calculated total cells marked [SKIP].
 
         ${schemaReference()}
 
         OUTPUT FORMAT: Reply with ONLY valid JSON (no markdown fences, no commentary):
-        {"sheets":["s1"],"month":"December","date":"24/12/2026","entries":[{"field":"s1_t1_c0","value":"25"},{"field":"s1_t1_c1","value":"4"}]}
+        {"sheets":["s1"],"month":"November","date":"15/11/2026","entries":[{"field":"s1_t1_c0","value":"25"},{"field":"s1_t1_c1","value":"4"}]}
         Use sheet codes "s1" (Treatment), "s2" (Sex Sorted), "s3" (Conventional), "s4" (Vaccination).
     """.trimIndent()
 

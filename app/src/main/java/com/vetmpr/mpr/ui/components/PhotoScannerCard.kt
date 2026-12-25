@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.RotateRight
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -82,6 +83,7 @@ import com.vetmpr.mpr.R
 import com.vetmpr.mpr.data.AiThinkingMode
 import com.vetmpr.mpr.model.AiExtractionState
 import com.vetmpr.mpr.model.CapturedRegisterPhoto
+import com.vetmpr.mpr.model.MprSheet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -94,8 +96,11 @@ fun PhotoScannerCard(
     statusBanner: String,
     statusIsError: Boolean,
     progressText: String,
+    scanTargetSheet: MprSheet? = null,
+    onSelectTargetSheet: (MprSheet?) -> Unit = {},
     onPhotosAdded: (List<Bitmap>) -> Unit,
     onPhotoRemoved: (String) -> Unit,
+    onRotatePhoto: (String) -> Unit = {},
     onClearPhotos: () -> Unit,
     onAnalyzeClick: () -> Unit,
     geminiSaved: Boolean = false,
@@ -112,7 +117,7 @@ fun PhotoScannerCard(
     val scope = rememberCoroutineScope()
     var zoomedPhoto by remember { mutableStateOf<CapturedRegisterPhoto?>(null) }
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
-    var showAiSettings by remember { mutableStateOf(!geminiSaved) }
+    var showAiSettings by remember { mutableStateOf(false) }
     var keyVisible by remember { mutableStateOf(false) }
 
     // Zero-permission Android Photo Picker (up to 8 photos — can upload all 4 proformas at once!)
@@ -195,12 +200,12 @@ fun PhotoScannerCard(
                         )
                         Text(
                             text = if (geminiSaved) {
-                                "✨ Gemini 3.8 AI active • 4 प्रपत्रों में ऑटो-राउटिंग"
+                                "✨ Cloud AI (Gemini 3.8) + Offline Table AI"
                             } else {
-                                "Offline OCR (Hindi + English) • AI के लिए Key जोड़ें"
+                                "Offline Table + Diary AI (बिना API Key) • Total Check"
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (geminiSaved) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.tertiary
                         )
                     }
                 }
@@ -231,7 +236,7 @@ fun PhotoScannerCard(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = if (geminiSaved) "✅ Gemini Key Saved ($maskedKey)" else "Gemini API Key (aistudio.google.com)",
+                                text = if (geminiSaved) "✅ Optional Cloud AI Saved ($maskedKey)" else "Optional: Cloud AI Key (Gemini)",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = if (geminiSaved) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface
@@ -326,6 +331,28 @@ fun PhotoScannerCard(
                             }
                         }
                     }
+                }
+            }
+
+            // Target Sheet Selector (helps cropped photos without header map with 100% accuracy offline!)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FilterChip(
+                    selected = scanTargetSheet == null,
+                    onClick = { onSelectTargetSheet(null) },
+                    label = { Text("Auto (4 Sheets)", style = MaterialTheme.typography.labelSmall) }
+                )
+                MprSheet.entries.forEach { sh ->
+                    FilterChip(
+                        selected = scanTargetSheet == sh,
+                        onClick = { onSelectTargetSheet(sh) },
+                        label = { Text(sh.shortTitle, style = MaterialTheme.typography.labelSmall) }
+                    )
                 }
             }
 
@@ -549,19 +576,39 @@ fun PhotoScannerCard(
                         .fillMaxSize()
                         .padding(16.dp)
                 )
-                IconButton(
-                    onClick = { zoomedPhoto = null },
+                Row(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(20.dp)
-                        .size(48.dp)
-                        .background(Color.Black.copy(alpha = 0.6f), CircleShape)
+                        .padding(20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "Close zoomed photo",
-                        tint = Color.White
-                    )
+                    IconButton(
+                        onClick = {
+                            onRotatePhoto(photo.id)
+                            zoomedPhoto = null
+                        },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .background(Color.Black.copy(alpha = 0.65f), CircleShape)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.RotateRight,
+                            contentDescription = "Rotate 90°",
+                            tint = Color.White
+                        )
+                    }
+                    IconButton(
+                        onClick = { zoomedPhoto = null },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .background(Color.Black.copy(alpha = 0.65f), CircleShape)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Close zoomed photo",
+                            tint = Color.White
+                        )
+                    }
                 }
             }
         }
