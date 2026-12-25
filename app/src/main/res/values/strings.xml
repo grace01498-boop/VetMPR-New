@@ -1,11 +1,11 @@
 <resources>
     <string name="app_name">Vet MPR (2025-26)</string>
     <string name="app_topbar_title">Vet MPR (2025-26)</string>
-    <string name="scanner_title">Smart Register Scanner</string>
-    <string name="scanner_subtitle">Offline 2D Table + Diary AI • बिना API Key</string>
+    <string name="scanner_title">फोटो स्कैनर (Photo Data Entry)</string>
+    <string name="scanner_subtitle">रफ लिखे पेज या रजिस्टर की फोटो खींचें — चारों प्रपत्र अपने-आप भरेंगे</string>
     <string name="btn_pick_photos">गैलरी से चुनें</string>
     <string name="btn_camera">कैमरा</string>
-    <string name="btn_fill_from_photos">फोटो से शीट भरें</string>
+    <string name="btn_fill_from_photos">फोटो से चारों शीट भरें</string>
     <string name="status_extracting">फोटो पढ़ी जा रही है…</string>
-    <string name="cd_ai_scanner">Smart Register Scanner</string>
+    <string name="cd_ai_scanner">Photo Register Scanner</string>
 </resources>
