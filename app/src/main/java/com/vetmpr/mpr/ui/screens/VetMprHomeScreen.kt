@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Undo
 import androidx.compose.material.icons.filled.Vaccines
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
@@ -71,24 +72,33 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vetmpr.mpr.data.MprPdfExporter
+import com.vetmpr.mpr.data.NetworkMonitor
 import com.vetmpr.mpr.domain.MprValidator
 import com.vetmpr.mpr.model.MprSheet
 import com.vetmpr.mpr.ui.components.CentreDetailsCard
 import com.vetmpr.mpr.ui.components.PhotoScannerCard
 import com.vetmpr.mpr.ui.components.ReviewDialog
+import com.vetmpr.mpr.ui.components.SystemHubDialog
 import com.vetmpr.mpr.ui.sheets.Sheet1TreatmentView
 import com.vetmpr.mpr.ui.sheets.Sheet2And3BreedingView
 import com.vetmpr.mpr.ui.sheets.Sheet4VaccinationView
 import com.vetmpr.mpr.ui.theme.TabularTotalTextStyle
+import com.vetmpr.mpr.ui.theme.ThemeMode
 import com.vetmpr.mpr.viewmodel.VetMprViewModel
 
 private data class SheetTab(val sheet: MprSheet, val navLabel: String, val icon: ImageVector)
 
 @Composable
-fun VetMprHomeScreen(viewModel: VetMprViewModel) {
+fun VetMprHomeScreen(
+    viewModel: VetMprViewModel,
+    themeMode: ThemeMode = ThemeMode.SYSTEM,
+    onThemeModeChange: (ThemeMode) -> Unit = {}
+) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
     var showClearDialog by rememberSaveable { mutableStateOf(false) }
+    var showControlCenter by rememberSaveable { mutableStateOf(false) }
+    val isOnline = remember(state.aiState, showControlCenter) { NetworkMonitor.isOnline(ctx) }
 
     val printAll: () -> Unit = {
         try {
@@ -143,6 +153,8 @@ fun VetMprHomeScreen(viewModel: VetMprViewModel) {
         topBar = {
             BrandTopBar(
                 geminiActive = state.geminiSaved,
+                isOnline = isOnline,
+                onControlCenterClick = { showControlCenter = true },
                 onPrintClick = printAll,
                 onClearClick = { showClearDialog = true }
             )
@@ -568,11 +580,30 @@ fun VetMprHomeScreen(viewModel: VetMprViewModel) {
             }
         )
     }
+
+    if (showControlCenter) {
+        SystemHubDialog(
+            computedCells = state.computedCells,
+            editableCells = state.editableCells,
+            aiFilledKeys = state.aiFilledKeys,
+            filledCounts = state.sheetFilledCounts,
+            themeMode = themeMode,
+            onThemeModeChange = onThemeModeChange,
+            onJumpToSheet = { viewModel.selectSheet(it) },
+            onSaveArchiveSnapshot = { label -> viewModel.saveArchiveSnapshot(label) },
+            onRestoreArchive = { snap -> viewModel.restoreArchiveSnapshot(snap) },
+            onImportBackupCells = { cells, added -> viewModel.importBackupCells(cells, added) },
+            onStatusToast = { msg, err -> viewModel.setStatusMessage(msg, err) },
+            onDismiss = { showControlCenter = false }
+        )
+    }
 }
 
 @Composable
 private fun BrandTopBar(
     geminiActive: Boolean,
+    isOnline: Boolean,
+    onControlCenterClick: () -> Unit,
     onPrintClick: () -> Unit,
     onClearClick: () -> Unit
 ) {
@@ -641,13 +672,13 @@ private fun BrandTopBar(
                             modifier = Modifier
                                 .size(6.dp)
                                 .clip(CircleShape)
-                                .background(Color(0xFF4ADE80))
+                                .background(if (isOnline) Color(0xFF4ADE80) else Color(0xFFFBBF24))
                         )
                         Text(
-                            text = if (geminiActive) {
-                                "Photo Scan • Cloud + Offline AI"
-                            } else {
-                                "Photo Scan • Offline AI Ready"
+                            text = when {
+                                !isOnline -> "Offline Mode • Auto-Save Ready"
+                                geminiActive -> "Online • Cloud + Offline AI"
+                                else -> "Online • Offline AI Ready"
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = Color.White.copy(alpha = 0.88f),
@@ -658,6 +689,16 @@ private fun BrandTopBar(
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(
+                    onClick = onControlCenterClick,
+                    modifier = Modifier.testTag("control_center_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.VerifiedUser,
+                        contentDescription = "Analytics, Search, Backup & Security",
+                        tint = Color.White
+                    )
+                }
                 IconButton(onClick = onPrintClick) {
                     Icon(
                         imageVector = Icons.Default.Print,

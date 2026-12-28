@@ -6,6 +6,10 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.vetmpr.mpr.data.AiThinkingMode
+import com.vetmpr.mpr.data.ArchiveBackupStore
+import com.vetmpr.mpr.data.ArchivedMonth
+import com.vetmpr.mpr.data.AuditCategory
+import com.vetmpr.mpr.data.AuditLogStore
 import com.vetmpr.mpr.data.FormStore
 import com.vetmpr.mpr.data.GeminiKeyStore
 import com.vetmpr.mpr.data.GeminiPhotoReader
@@ -800,6 +804,59 @@ class VetMprViewModel(
                 statusIsError = false
             )
         }
+        AuditLogStore.log(appContext, AuditCategory.DATA, "Full reset (including centre details)")
+    }
+
+    /** Saves current 4-proforma state as a SHA-256 verified monthly archive snapshot. */
+    fun saveArchiveSnapshot(customLabel: String): String {
+        val snap = ArchiveBackupStore.saveSnapshot(appContext, _uiState.value.editableCells, customLabel)
+        AuditLogStore.log(appContext, AuditCategory.BACKUP, "Archive snapshot saved", snap.label)
+        return snap.label
+    }
+
+    /** Restores a previously archived month snapshot into the active workspace (with Undo!). */
+    fun restoreArchiveSnapshot(snap: ArchivedMonth) {
+        val state = _uiState.value
+        undoSnapshot = Pair(state.editableCells.toMap(), state.aiFilledKeys.toSet())
+        val restored = LinkedHashMap<String, String>(snap.cells)
+        FormStore.save(appContext, restored)
+        val computed = MprCalculator.recalculate(restored)
+        _uiState.update {
+            it.copy(
+                editableCells = restored,
+                computedCells = computed,
+                aiFilledKeys = emptySet(),
+                sheetFilledCounts = computeSheetCounts(restored),
+                kpiSummary = MprCalculator.computeKpiSummary(computed),
+                canUndo = true,
+                undoLabel = "रीस्टोर से पहले वाला डेटा वापस लाएं",
+                statusBanner = "✅ आर्काइव खुल गया: ${snap.label}",
+                statusIsError = false
+            )
+        }
+        AuditLogStore.log(appContext, AuditCategory.BACKUP, "Archive restored", snap.label)
+    }
+
+    /** Imports verified JSON backup cells into the active workspace (with Undo!). */
+    fun importBackupCells(cells: Map<String, String>, addedArchives: Int) {
+        val state = _uiState.value
+        undoSnapshot = Pair(state.editableCells.toMap(), state.aiFilledKeys.toSet())
+        val restored = LinkedHashMap<String, String>(cells)
+        FormStore.save(appContext, restored)
+        val computed = MprCalculator.recalculate(restored)
+        _uiState.update {
+            it.copy(
+                editableCells = restored,
+                computedCells = computed,
+                aiFilledKeys = emptySet(),
+                sheetFilledCounts = computeSheetCounts(restored),
+                kpiSummary = MprCalculator.computeKpiSummary(computed),
+                canUndo = true,
+                undoLabel = "बैकअप इम्पोर्ट से पहले वाला डेटा वापस लाएं",
+                statusBanner = "✅ बैकअप रीस्टोर हुआ (${restored.size} खाने, $addedArchives नए आर्काइव) — SHA-256 सत्यापित।",
+                statusIsError = false
+            )
+        }
     }
 
     /** Restores the exact form state before the last Clear or Photo Apply action. */
@@ -822,6 +879,7 @@ class VetMprViewModel(
                 statusIsError = false
             )
         }
+        AuditLogStore.log(appContext, AuditCategory.DATA, "Undo restored previous form state")
     }
 
     private fun computeSheetCounts(cells: Map<String, String>): Map<MprSheet, Int> {

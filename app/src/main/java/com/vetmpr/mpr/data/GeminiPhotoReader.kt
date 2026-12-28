@@ -35,6 +35,42 @@ object GeminiPhotoReader {
     )
     const val MODEL = "gemini-3.8-flash"
     private const val TAG = "GeminiPhotoReader"
+    private const val CIRCUIT_THRESHOLD = 3
+    private const val CIRCUIT_COOLDOWN_MS = 45_000L
+
+    @Volatile private var totalCalls = 0
+    @Volatile private var successCount = 0
+    @Volatile private var failureCount = 0
+    @Volatile private var totalLatencyMs = 0L
+    @Volatile private var lastModelUsed = ""
+    @Volatile private var consecutiveServerFailures = 0
+    @Volatile private var circuitOpenUntilMs = 0L
+
+    data class AiHealthSnapshot(
+        val totalCalls: Int,
+        val successCount: Int,
+        val failureCount: Int,
+        val avgLatencyMs: Long,
+        val lastModelUsed: String,
+        val circuitOpenSecondsLeft: Long
+    )
+
+    fun healthSnapshot(): AiHealthSnapshot {
+        val rem = ((circuitOpenUntilMs - System.currentTimeMillis()) + 999L) / 1000L
+        return AiHealthSnapshot(
+            totalCalls = totalCalls,
+            successCount = successCount,
+            failureCount = failureCount,
+            avgLatencyMs = if (successCount > 0) totalLatencyMs / successCount else 0L,
+            lastModelUsed = lastModelUsed,
+            circuitOpenSecondsLeft = if (rem > 0L) rem else 0L
+        )
+    }
+
+    fun resetCircuitBreaker() {
+        consecutiveServerFailures = 0
+        circuitOpenUntilMs = 0L
+    }
 
     /** Lightweight key verification without uploading any image. */
     suspend fun testApiKey(apiKey: String): Result<String> = withContext(Dispatchers.IO) {
@@ -346,29 +382,78 @@ object GeminiPhotoReader {
     }
 
     private fun postWithFallback(key: String, jsonBody: String, timeoutMs: Int): Pair<String, String> {
+        val now = System.currentTimeMillis()
+        if (now < circuitOpenUntilMs) {
+            val waitSec = ((circuitOpenUntilMs - now) + 999L) / 1000L
+            throw IllegalStateException("AI server अस्थायी रूप से व्यस्त था — सुरक्षा मोड (${waitSec}s)। आपकी saved Key सुरक्षित है, अभी Offline AI से काम होगा।")
+        }
+        totalCalls++
         var lastError: Exception? = null
+        val startMs = System.currentTimeMillis()
         for ((idx, model) in MODEL_CHAIN.withIndex()) {
             try {
                 val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
                 val text = postJson(url, key, jsonBody, timeoutMs)
+                successCount++
+                totalLatencyMs += (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
+                lastModelUsed = model
+                consecutiveServerFailures = 0
+                circuitOpenUntilMs = 0L
                 return text to model
             } catch (e: ApiHttpException) {
                 lastError = e
-                // Invalid API key / forbidden -> don't waste retries on other models
-                if (e.code == 400 && e.body.contains("API_KEY_INVALID", ignoreCase = true)) throw e
-                if (e.code == 401 || e.code == 403) throw e
+                // Invalid API key / forbidden -> don't trip circuit breaker or waste retries on other models
+                if (e.code == 400 && e.body.contains("API_KEY_INVALID", ignoreCase = true)) {
+                    failureCount++
+                    throw e
+                }
+                if (e.code == 401 || e.code == 403) {
+                    failureCount++
+                    throw e
+                }
                 val retryable = e.code in setOf(404, 429, 500, 502, 503, 504)
-                if (!retryable || idx == MODEL_CHAIN.lastIndex) throw e
+                if (!retryable || idx == MODEL_CHAIN.lastIndex) {
+                    failureCount++
+                    if (e.code >= 500) {
+                        consecutiveServerFailures++
+                        if (consecutiveServerFailures >= CIRCUIT_THRESHOLD) {
+                            circuitOpenUntilMs = System.currentTimeMillis() + CIRCUIT_COOLDOWN_MS
+                        }
+                    }
+                    throw e
+                }
+                // Exponential backoff between fallback attempts
+                try {
+                    Thread.sleep(600L * (idx + 1))
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    throw e
+                }
                 Log.w(TAG, "Model $model failed with HTTP ${e.code}, falling back...")
             } catch (e: SocketTimeoutException) {
                 lastError = e
-                if (idx == MODEL_CHAIN.lastIndex) throw e
+                if (idx == MODEL_CHAIN.lastIndex) {
+                    failureCount++
+                    consecutiveServerFailures++
+                    if (consecutiveServerFailures >= CIRCUIT_THRESHOLD) {
+                        circuitOpenUntilMs = System.currentTimeMillis() + CIRCUIT_COOLDOWN_MS
+                    }
+                    throw e
+                }
+                try {
+                    Thread.sleep(500L * (idx + 1))
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    throw e
+                }
                 Log.w(TAG, "Model $model timed out, falling back...")
             } catch (e: Exception) {
                 lastError = e
+                failureCount++
                 throw e
             }
         }
+        failureCount++
         throw lastError ?: IllegalStateException("Gemini API call failed.")
     }
 

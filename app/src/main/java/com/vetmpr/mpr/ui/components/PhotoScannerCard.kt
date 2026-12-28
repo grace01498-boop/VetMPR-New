@@ -652,6 +652,11 @@ fun PhotoScannerCard(
                 }
             }
 
+            // Smooth shimmer skeleton while AI reads photos
+            AnimatedVisibility(visible = isExtracting) {
+                ScanningShimmerCard()
+            }
+
             // Status Banner
             Surface(
                 shape = RoundedCornerShape(8.dp),

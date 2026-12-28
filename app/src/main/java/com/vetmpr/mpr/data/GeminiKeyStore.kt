@@ -1,6 +1,7 @@
 package com.vetmpr.mpr.data
 
 import android.content.Context
+import com.vetmpr.mpr.security.SecureVault
 
 enum class AiThinkingMode(val level: String, val label: String) {
     FAST("LOW", "Fast"),
@@ -9,8 +10,9 @@ enum class AiThinkingMode(val level: String, val label: String) {
 }
 
 /**
- * Permanently stores the user's own Gemini API key, verification state, and AI mode
- * on the phone (synchronous commit() so saving once never gets lost on restart).
+ * Permanently stores the user's own Gemini API key encrypted at rest using
+ * Android Keystore (AES-256-GCM), plus verification state and AI mode.
+ * Automatically migrates any legacy plaintext key on first load.
  * Never logged, never hardcoded, never cleared on transient network errors.
  */
 object GeminiKeyStore {
@@ -36,20 +38,38 @@ object GeminiKeyStore {
     }
 
     fun load(context: Context): String {
-        return context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY, "")?.let { sanitizeKey(it) } ?: ""
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val stored = prefs.getString(KEY, "") ?: ""
+        if (stored.isEmpty()) return ""
+        val decrypted = SecureVault.decrypt(stored)
+        val clean = sanitizeKey(decrypted)
+        // Transparent one-time upgrade of legacy plaintext key -> AES-256-GCM
+        if (clean.isNotEmpty() && !SecureVault.isEncrypted(stored)) {
+            val enc = SecureVault.encrypt(clean)
+            if (enc != clean) {
+                prefs.edit().putString(KEY, enc).commit()
+            }
+        }
+        return clean
     }
 
-    /** Synchronously saves the key to disk so it persists permanently after one save. */
+    /** Synchronously encrypts and saves the key to disk so it persists permanently after one save. */
     fun save(context: Context, key: String): String {
         val clean = sanitizeKey(key)
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val toStore = if (clean.isEmpty()) "" else SecureVault.encrypt(clean)
         prefs.edit()
-            .putString(KEY, clean)
+            .putString(KEY, toStore)
             .putBoolean(KEY_VERIFIED, false)
             .remove(KEY_VERIFIED_MODEL)
             .commit()
         return clean
+    }
+
+    fun isEncryptedAtRest(context: Context): Boolean {
+        val stored = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY, "") ?: ""
+        return stored.isNotEmpty() && SecureVault.isEncrypted(stored)
     }
 
     fun markVerified(context: Context, model: String) {

@@ -11,8 +11,8 @@ android {
     applicationId = "com.vetmpr.mpr"
     minSdk = 24
     targetSdk = 36
-    versionCode = 11
-    versionName = "2.0"
+    versionCode = 12
+    versionName = "3.0"
   }
 
   signingConfigs {
@@ -45,6 +45,9 @@ android {
     includeInApk = false
     includeInBundle = true
   }
+  testOptions {
+    unitTests.isReturnDefaultValues = true
+  }
 }
 
 dependencies {
@@ -66,4 +69,6 @@ dependencies {
   implementation(libs.mlkit.text.recognition)
   implementation(libs.mlkit.text.recognition.devanagari)
   debugImplementation(libs.androidx.compose.ui.tooling)
+  testImplementation("junit:junit:4.13.2")
+  testImplementation("org.json:json:20240303")
 }
