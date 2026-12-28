@@ -26,15 +26,14 @@ object GeminiKeyStore {
         var k = raw.trim()
             .replace("\n", "")
             .replace("\r", "")
-            .replace(" ", "")
             .trim('"', '\'', '`')
         if (k.startsWith("GEMINI_API_KEY=", ignoreCase = true)) {
-            k = k.substringAfter("=").trim('"', '\'')
+            k = k.substringAfter("=").trim().trim('"', '\'', '`')
         }
         if (k.startsWith("Bearer ", ignoreCase = true)) {
-            k = k.substringAfter(" ").trim()
+            k = k.substringAfter(" ").trim().trim('"', '\'', '`')
         }
-        return k
+        return k.replace(" ", "").trim('"', '\'', '`')
     }
 
     fun load(context: Context): String {
