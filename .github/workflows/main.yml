@@ -4,6 +4,9 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -55,3 +58,35 @@ jobs:
         with:
           name: Vet-MPR-APK
           path: app/build/outputs/apk/debug/*.apk
+
+      - name: Publish Direct APK to GitHub Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION=$(grep -oE 'versionName\s*=\s*"[^"]+"' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
+          VER_CODE=$(grep -oE 'versionCode\s*=\s*[0-9]+' app/build.gradle.kts | head -n1 | grep -oE '[0-9]+')
+          TAG="v${VERSION}"
+          APK_OUT="VetMPR-${TAG}.apk"
+          cp app/build/outputs/apk/debug/*.apk "$APK_OUT"
+          SHA=$(sha256sum "$APK_OUT" | awk '{print $1}')
+          NOTES=$(cat <<EOF
+          **सीधा Android APK डाउनलोड (बिना ZIP खोले):** नीचे Assets में **\`${APK_OUT}\`** पर टैप करें।
+
+          - **Version:** \`${VERSION}\` (\`versionCode ${VER_CODE}\`)
+          - **Unit Tests & Build:** GitHub Actions run \`${GITHUB_RUN_ID}\` (passed ✅)
+          - **SHA-256:** \`${SHA}\`
+
+          ### मुख्य सुविधाएँ:
+          - **एक-बार API Key सेव + AES-256-GCM Encryption:** Key सुरक्षित रूप से phone पर encrypted सेव रहती है और बार-बार नहीं माँगती।
+          - **2-Pass AI Self-Verification:** चुनी हुई Sheet के अनुसार फोटो पढ़ाई और टोटल mismatch होने पर अपने-आप \`HIGH\` mode में दोबारा जाँच।
+          - **Clear & 1-Tap Undo:** सामने लाल \`साफ़ करें\` बटन, 3-option Clear मेनू और \`वापस लाएं\` (Undo) बैनर।
+          - **Control Center (🛡️):** लाइव Analytics चार्ट (Bar + Donut), ग्लोबल सर्च, SHA-256 वेरिफाइड Backup/Archive + CSV, वैकल्पिक PBKDF2 PIN लॉक, System/Light/Dark थीम, Circuit Breaker, और Audit Logs।
+          - **Photo-Only Entry + Centre Profile + Print / Download PDF** (हस्ताक्षर व मुहर सहित)।
+          EOF
+          )
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK_OUT" --clobber
+            gh release edit "$TAG" --title "VetMPR ${TAG} (Direct APK Download)" --notes "$NOTES" --latest
+          else
+            gh release create "$TAG" "$APK_OUT" --target "$GITHUB_SHA" --title "VetMPR ${TAG} (Direct APK Download)" --notes "$NOTES" --latest
+          fi
