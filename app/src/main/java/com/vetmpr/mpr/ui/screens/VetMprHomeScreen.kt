@@ -92,7 +92,7 @@ fun VetMprHomeScreen(viewModel: VetMprViewModel) {
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Vet MPR (2025-26)",
+                        text = "Vet MPR (2025-26) v1.6",
                         style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -210,6 +210,9 @@ fun VetMprHomeScreen(viewModel: VetMprViewModel) {
                             onClick = {
                                 try {
                                     val file = MprPdfExporter.exportAll(ctx, state.computedCells)
+                                    viewModel.archiveCurrentMonth()?.let { msg ->
+                                        viewModel.setStatusMessage(msg, isError = false)
+                                    }
                                     val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)
                                     val intent = Intent(Intent.ACTION_SEND).apply {
                                         type = "application/pdf"
@@ -229,6 +232,9 @@ fun VetMprHomeScreen(viewModel: VetMprViewModel) {
                             onClick = {
                                 try {
                                     val file = MprPdfExporter.exportOne(ctx, state.activeSheet, state.computedCells)
+                                    viewModel.archiveCurrentMonth()?.let { msg ->
+                                        viewModel.setStatusMessage(msg, isError = false)
+                                    }
                                     val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)
                                     val intent = Intent(Intent.ACTION_SEND).apply {
                                         type = "application/pdf"
@@ -243,6 +249,75 @@ fun VetMprHomeScreen(viewModel: VetMprViewModel) {
                             modifier = Modifier.weight(1f)
                         ) {
                             Text("This Sheet PDF", maxLines = 1)
+                        }
+                    }
+                }
+            }
+
+
+            // Month archive + yearly cumulative (v1.6)
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp),
+                shape = MaterialTheme.shapes.large
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("📁 Month Archive — साल भर का रिकॉर्ड", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "PDF निकालते ही उस माह का डेटा अपने-आप यहाँ सेव हो जाता है। Yearly PDF में अप्रैल–मार्च का कुल जोड़ अलग फॉर्मेट में मिलेगा।",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (state.archiveRecords.isEmpty()) {
+                        Text(
+                            "अभी कोई माह सेव नहीं है — पहले डेटा भरकर PDF निकालें।",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        state.archiveRecords.forEach { record ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    "${record.month} ${record.financialYear}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(onClick = { viewModel.loadArchivedMonth(record) }) { Text("खोलें") }
+                                TextButton(onClick = { viewModel.deleteArchivedMonth(record) }) {
+                                    Text("हटाएँ", color = MaterialTheme.colorScheme.error)
+                                }
+                            }
+                        }
+                        val latestFy = state.archiveRecords.first().financialYear
+                        val fyRecords = state.archiveRecords.filter { it.financialYear == latestFy }
+                        OutlinedButton(
+                            onClick = {
+                                try {
+                                    val file = MprPdfExporter.exportYearly(ctx, fyRecords)
+                                    val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)
+                                    val intent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "application/pdf"
+                                        putExtra(Intent.EXTRA_STREAM, uri)
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    ctx.startActivity(Intent.createChooser(intent, "Share Yearly Cumulative PDF $latestFy"))
+                                } catch (e: Exception) {
+                                    viewModel.setStatusMessage("Yearly PDF error: ${e.message}", isError = true)
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Yearly Cumulative PDF ($latestFy, ${fyRecords.size} माह)")
                         }
                     }
                 }
@@ -295,7 +370,7 @@ fun VetMprHomeScreen(viewModel: VetMprViewModel) {
         AlertDialog(
             onDismissRequest = { showClearDialog = false },
             title = { Text("Saara data saaf karein?") },
-            text = { Text("Phone mein saved form ka data mit jayega. Ye wapas nahi aayega.") },
+            text = { Text("Phone mein saved form ka data mit jayega. Archive mein saved mahine nahi mitege — saal bhar ka record rahega.") },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.clearAllData()

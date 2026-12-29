@@ -9,6 +9,8 @@ import com.vetmpr.mpr.data.AiThinkingMode
 import com.vetmpr.mpr.data.FormStore
 import com.vetmpr.mpr.data.GeminiKeyStore
 import com.vetmpr.mpr.data.GeminiPhotoReader
+import com.vetmpr.mpr.data.MprArchiveStore
+import com.vetmpr.mpr.domain.MprMonthRecord
 import com.vetmpr.mpr.data.RegisterAiExtractor
 import com.vetmpr.mpr.domain.MprCalculator
 import com.vetmpr.mpr.model.AiExtractionState
@@ -52,7 +54,8 @@ data class VetMprUiState(
     val geminiSaved: Boolean = false,
     val maskedKey: String = "",
     val thinkingMode: AiThinkingMode = AiThinkingMode.BALANCED,
-    val isTestingKey: Boolean = false
+    val isTestingKey: Boolean = false,
+    val archiveRecords: List<MprMonthRecord> = emptyList()
 )
 
 class VetMprViewModel(
@@ -65,7 +68,8 @@ class VetMprViewModel(
             geminiSaved = GeminiKeyStore.load(appContext).isNotEmpty(),
             maskedKey = GeminiKeyStore.maskedPreview(GeminiKeyStore.load(appContext)),
             thinkingMode = GeminiKeyStore.loadMode(appContext),
-            sheetFilledCounts = computeSheetCounts(MprCalculator.defaultInitialCells)
+            sheetFilledCounts = computeSheetCounts(MprCalculator.defaultInitialCells),
+            archiveRecords = MprArchiveStore.list(appContext)
         )
     )
     val uiState: StateFlow<VetMprUiState> = _uiState.asStateFlow()
@@ -498,6 +502,48 @@ class VetMprViewModel(
         }
     }
 
+
+    /**
+     * Auto-archive (v1.6): called after every PDF export so the month's data
+     * stays in the app for the yearly cumulative record. Returns a Hindi
+     * status line, or null when there was nothing to archive.
+     */
+    fun archiveCurrentMonth(): String? {
+        val record = MprArchiveStore.saveCurrentMonth(appContext, _uiState.value.editableCells)
+            ?: return null
+        _uiState.update { it.copy(archiveRecords = MprArchiveStore.list(appContext)) }
+        return "📁 ${record.month} ${record.financialYear} का डेटा ऐप आर्काइव में सेव हो गया — साल भर का रिकॉर्ड रहेगा।"
+    }
+
+    fun loadArchivedMonth(record: MprMonthRecord) {
+        val merged = MprCalculator.defaultInitialCells.toMutableMap()
+        merged.putAll(record.cells)
+        val computed = MprCalculator.recalculate(merged)
+        FormStore.save(appContext, merged)
+        _uiState.update {
+            it.copy(
+                editableCells = merged,
+                computedCells = computed,
+                sheetFilledCounts = computeSheetCounts(merged),
+                kpiSummary = MprCalculator.computeKpiSummary(computed),
+                pendingReview = null,
+                statusBanner = "📁 ${record.month} ${record.financialYear} का सेव डेटा फॉर्म में खोल दिया गया।",
+                statusIsError = false
+            )
+        }
+    }
+
+    fun deleteArchivedMonth(record: MprMonthRecord) {
+        MprArchiveStore.delete(appContext, record.id)
+        _uiState.update {
+            it.copy(
+                archiveRecords = MprArchiveStore.list(appContext),
+                statusBanner = "${record.month} ${record.financialYear} आर्काइव से हटा दिया गया।",
+                statusIsError = false
+            )
+        }
+    }
+
     fun clearAllData() {
         FormStore.clear(appContext)
         val freshEditable = MprCalculator.defaultInitialCells
@@ -513,7 +559,7 @@ class VetMprViewModel(
                 pendingReview = null,
                 progressText = "",
                 aiState = AiExtractionState.Idle,
-                statusBanner = "Saara data saaf kar diya gaya hai. Naya bharna shuru karein.",
+                statusBanner = "Form saaf kar diya gaya hai. Archive mein saved mahine waise ke waise hain.",
                 statusIsError = false
             )
         }

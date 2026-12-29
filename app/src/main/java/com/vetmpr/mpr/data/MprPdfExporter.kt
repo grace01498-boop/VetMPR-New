@@ -7,6 +7,8 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import com.vetmpr.mpr.domain.MprCalculator
+import com.vetmpr.mpr.domain.MprMonthRecord
+import com.vetmpr.mpr.domain.MprYearly
 import com.vetmpr.mpr.model.MprSchemaSpec
 import com.vetmpr.mpr.model.MprSheet
 import java.io.File
@@ -109,6 +111,85 @@ object MprPdfExporter {
         FileOutputStream(f).use { doc.writeTo(it) }
         doc.close()
         return f
+    }
+
+
+    /**
+     * Yearly cumulative PDF (separate format): summary page with month-wise
+     * KPI table, then the 4 proformas filled with April–March cumulative
+     * figures from the in-app archive.
+     */
+    fun exportYearly(context: Context, records: List<MprMonthRecord>): File {
+        val sorted = records.sortedBy { it.fyOrder }
+        val fy = sorted.firstOrNull()?.financialYear ?: ""
+        val cumulative = MprYearly.cumulativeCells(sorted)
+        val computed = MprCalculator.recalculate(cumulative)
+        val doc = PdfDocument()
+        var pageNum = renderYearlySummary(doc, sorted, computed, 1)
+        MprSheet.entries.forEach { sheet ->
+            pageNum = renderSheet(doc, sheet, computed, pageNum)
+        }
+        val f = File(context.cacheDir, "VetMPR_YearlyCumulative_$fy.pdf")
+        FileOutputStream(f).use { doc.writeTo(it) }
+        doc.close()
+        return f
+    }
+
+    private fun renderYearlySummary(
+        doc: PdfDocument,
+        records: List<MprMonthRecord>,
+        yearlyComputed: Map<String, String>,
+        startPage: Int
+    ): Int {
+        val fy = records.firstOrNull()?.financialYear ?: ""
+        val page = doc.startPage(PdfDocument.PageInfo.Builder(PAGE_W, PAGE_H, startPage).create())
+        val c = page.canvas
+        c.drawText("Vet MPR — Yearly Cumulative Report $fy (April–March)", MARGIN_X, 24f, titlePaint)
+        c.drawText(
+            "Months in archive: ${records.size}  |  ${records.joinToString(", ") { it.month }}",
+            MARGIN_X, 37f, metaPaint
+        )
+        c.drawText("Vet MPR (2025-26) • Page $startPage • Yearly cumulative — during-month figures summed", MARGIN_X, PAGE_H - 12f, footerPaint)
+        var y = 48f
+        y = drawSectionBar(c, y, "Month-wise Summary (from in-app archive)")
+        val widths = listOf(162f) + List(5) { (TABLE_W - 162f) / 5f }
+        y = drawRow(
+            c, y, 20f, widths,
+            listOf("Month", "Treated (M)", "Sex Sorted AI", "Conventional AI", "Vaccination", "AI Fees Rs."),
+            isHeader = true
+        )
+        for (record in records) {
+            val kpi = MprCalculator.computeKpiSummary(MprCalculator.recalculate(record.cells))
+            y = drawRow(
+                c, y, 16f, widths,
+                listOf(
+                    record.month, kpi.treatedTotalMonth, kpi.sexSortedAiMonth,
+                    kpi.conventionalAiMonth, kpi.vaccinationsMonth, kpi.totalFeesDepositedRs
+                )
+            )
+        }
+        val ykpi = MprCalculator.computeKpiSummary(yearlyComputed)
+        y = drawRow(
+            c, y, 17f, widths,
+            listOf(
+                "YEAR TOTAL $fy", ykpi.treatedTotalMonth, ykpi.sexSortedAiMonth,
+                ykpi.conventionalAiMonth, ykpi.vaccinationsMonth, ykpi.totalFeesDepositedRs
+            ),
+            isTotal = true
+        )
+        y += 10f
+        y = drawSectionBar(c, y, "Note")
+        val notes = listOf(
+            "Next pages: the 4 official proformas with yearly cumulative (April–March) figures.",
+            "During-month figures of every archived month are summed. Targets, upto-last-month",
+            "columns and opening stock are not summed; closing stock balance is from the latest month."
+        )
+        for (line in notes) {
+            c.drawText(line, MARGIN_X + 6f, y + 12f, metaPaint)
+            y += 14f
+        }
+        doc.finishPage(page)
+        return startPage + 1
     }
 
     private fun renderSheet(
@@ -296,7 +377,7 @@ object MprPdfExporter {
             val lbl = if (rIdx == 0) grp else "$grp · $sub"
             val tgt = if (rIdx == 0) m["${p}_r0_c0"].orEmpty() else ""
             val vals = listOf(lbl, tgt) + (1..17).map { m["${p}_r${rIdx}_c$it"].orEmpty() }
-            y = drawRow(c, y, 15.5f, bWidths, vals, isTotal = rIdx in autoRows)
+            y = drawRow(c, y, 14f, bWidths, vals, isTotal = rIdx in autoRows)
         }
 
         // Section 5 Fees

@@ -9,6 +9,7 @@ import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.vetmpr.mpr.domain.MprCalculator
+import com.vetmpr.mpr.domain.RoughDataParser
 import com.vetmpr.mpr.model.MprFieldLabels
 import com.vetmpr.mpr.model.MprSheet
 import kotlinx.coroutines.CancellationException
@@ -70,9 +71,10 @@ class RegisterAiExtractor {
                             try { enhanced.recycle() } catch (_: Exception) {}
                         }
                     }
-                    val tokenText = tokens.joinToString(" ") { it.text }
+                    val tokenText = tokensToLines(tokens)
                     val plainText = try { runOcrText(bmp) } catch (_: Exception) { "" }
-                    val pageText = (tokenText + " " + plainText).trim()
+                    // Line breaks matter: on a rough page each line is one entry.
+                    val pageText = (tokenText + "\n" + plainText).trim()
                     if (photoIndex > 0) textBuilder.append("\n--- Photo ${photoIndex + 1} ---\n")
                     textBuilder.append(pageText.take(600)).append("\n")
 
@@ -158,7 +160,7 @@ class RegisterAiExtractor {
             val note = "⚠ Gemini AI error: $errMsg\n\nOffline parser se padha gaya:\n$text"
             return Result.success(local.copy(recognizedText = note))
         }
-        return Result.success(parseMultiSegmentText(text).copy(recognizedText = text))
+        return Result.success(parseMultiSegmentText(text))
     }
 
     suspend fun extractFromVoice(transcript: String): Result<RegisterExtractionOutput> {
@@ -166,46 +168,33 @@ class RegisterAiExtractor {
         if (spoken.isEmpty()) {
             return Result.failure(IllegalArgumentException("Pehle mic dabakar kuch bole — jaise \"Treatment mein 25 gay, 4 bhains\"."))
         }
-        return Result.success(parseMultiSegmentText(spoken).copy(recognizedText = spoken))
+        return Result.success(parseMultiSegmentText(spoken))
     }
 
-    /** Splits multi-sheet voice/text input on ';' or newlines so multiple proformas fill together. */
-    private fun parseMultiSegmentText(rawText: String): RegisterExtractionOutput {
-        val segments = rawText.split(Regex("""[;\n]+""")).map { it.trim() }.filter { it.isNotEmpty() }
-        if (segments.size <= 1) return parseTextToCells(rawText)
+    /**
+     * Rough-page / voice / manual text: context (sheet, owner, semen) carries
+     * across lines, so the whole note is parsed together instead of splitting
+     * it into independent segments that lose their heading.
+     */
+    private fun parseMultiSegmentText(rawText: String): RegisterExtractionOutput =
+        parseTextToCells(rawText)
 
-        val merged = LinkedHashMap<String, String>()
-        val sheets = LinkedHashSet<MprSheet>()
-        // Remember last detected sheet if a continuation clause omits it
-        var lastSheet: SheetKind = SheetKind.UNKNOWN
-        for (seg in segments) {
-            val norm = normalize(seg)
-            val segSheet = detectSheet(norm)
-            val effectiveText = if (segSheet == SheetKind.UNKNOWN && lastSheet != SheetKind.UNKNOWN) {
-                val hint = when (lastSheet) {
-                    SheetKind.TREATMENT -> "treatment "
-                    SheetKind.SEX_SORTED -> "sex sorted "
-                    SheetKind.CONVENTIONAL -> "conventional "
-                    SheetKind.VACCINATION -> "vaccination "
-                    SheetKind.UNKNOWN -> ""
-                }
-                hint + seg
+    /** Rebuild OCR lines from token positions so each rough-page line stays one entry. */
+    private fun tokensToLines(tokens: List<Token>): String {
+        if (tokens.isEmpty()) return ""
+        val sorted = tokens.sortedWith(compareBy({ it.centerY }, { it.centerX }))
+        val lines = mutableListOf<MutableList<Token>>()
+        for (tok in sorted) {
+            val line = lines.lastOrNull()
+            val tol = maxOf(10, tok.height / 2)
+            if (line != null && kotlin.math.abs(tok.centerY - line.first().centerY) <= tol) {
+                line.add(tok)
             } else {
-                if (segSheet != SheetKind.UNKNOWN) lastSheet = segSheet
-                seg
-            }
-            val parsed = parseTextToCells(effectiveText)
-            parsed.extractedCells.forEach { (k, v) ->
-                if (MprFieldLabels.isValidEditableCellId(k)) {
-                    merged[k] = v
-                    MprFieldLabels.sheetFor(k)?.let { sheets.add(it) }
-                }
+                lines.add(mutableListOf(tok))
             }
         }
-        return if (merged.isNotEmpty()) {
-            RegisterExtractionOutput(formatDetectedSheets(sheets, merged), merged, rawText)
-        } else {
-            parseTextToCells(rawText)
+        return lines.joinToString("\n") { line ->
+            line.sortedBy { it.centerX }.joinToString(" ") { it.text }
         }
     }
 
@@ -637,13 +626,9 @@ class RegisterAiExtractor {
         monthAliases.forEach { (h, idx) ->
             if (text.contains(h)) foundMonth = monthNames[idx].replaceFirstChar { it.uppercase() }
         }
+        // One rough page = one month for all 4 proformas (PDF + archive use it).
         foundMonth?.let { m ->
-            when (sheet) {
-                SheetKind.SEX_SORTED -> put("s2_month", m)
-                SheetKind.CONVENTIONAL -> put("s3_month", m)
-                SheetKind.VACCINATION -> put("s4_month", m)
-                else -> put("s1_month", m)
-            }
+            put("s1_month", m); put("s2_month", m); put("s3_month", m); put("s4_month", m)
         }
         Regex("""(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{4})""").find(text)?.let { m ->
             val d = m.groupValues[1].toIntOrNull()
@@ -666,6 +651,22 @@ class RegisterAiExtractor {
                 fillVaccination(text, ::put)
             }
         }
+        // Rough-page parser (v1.6): plain Hindi lines like
+        // "गाय इलाज 120, मालिक OBC 60, गिर सीमन उपयोग 40, बकाया 160".
+        // It is authoritative for any sheet it filled, so legacy keyword
+        // guesses for that sheet (e.g. Gir in BOTH breeding sheets) are dropped.
+        val rough = RoughDataParser.parse(rawText)
+        val roughCells = rough.cells.filterKeys { MprFieldLabels.isValidEditableCellId(it) }
+        if (roughCells.isNotEmpty()) {
+            val roughSheets = roughCells.keys.mapNotNull { MprFieldLabels.sheetFor(it) }.toSet()
+            val legacyOnly = cells.filterKeys { id ->
+                MprFieldLabels.isMonthField(id) || MprFieldLabels.isDateField(id) ||
+                    MprFieldLabels.sheetFor(id) !in roughSheets
+            }
+            cells.clear()
+            cells.putAll(legacyOnly)
+            cells.putAll(roughCells)
+        }
         val sheetsPresent = cells.keys.mapNotNull { MprFieldLabels.sheetFor(it) }.toSet()
         val sheetLabel = if (sheetsPresent.isNotEmpty()) {
             formatDetectedSheets(sheetsPresent, cells)
@@ -678,7 +679,9 @@ class RegisterAiExtractor {
                 SheetKind.UNKNOWN -> "Register"
             }
         }
-        return RegisterExtractionOutput(sheetLabel, cells, rawText)
+        val recognized = if (rough.notes.isEmpty()) rawText
+            else rawText + "\n" + rough.notes.joinToString("\n") { "• $it" }
+        return RegisterExtractionOutput(sheetLabel, cells, recognized)
     }
 
     private enum class SheetKind { TREATMENT, SEX_SORTED, CONVENTIONAL, VACCINATION, UNKNOWN }

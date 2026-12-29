@@ -25,10 +25,10 @@ fun ManualTextCard(onTextAnalyze: (String) -> Unit, modifier: Modifier = Modifie
                 }
                 Column {
                     Text("Type karke data bharein (Manual)", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
-                    Text("Text paste karein — AI sahi proforma/column mein rakhega", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("रफ पेज जैसा लिखें — जोड़ अपने-आप लगेगा, Review में जांचकर Apply करें", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            OutlinedTextField(value = text, onValueChange = { text = it }, label = { Text("Jaise: Gir mein 25, HS 360, Treat 25 gay 4 bhains") }, minLines = 3, modifier = Modifier.fillMaxWidth().testTag("manual_input_field"))
+            OutlinedTextField(value = text, onValueChange = { text = it }, label = { Text("जैसे: गाय इलाज 120, भैंस 80\nमालिक SC 40, OBC 60\nगिर सीमन उपयोग 40, बकाया 160") }, minLines = 3, modifier = Modifier.fillMaxWidth().testTag("manual_input_field"))
             Button(onClick = { onTextAnalyze(text) }, modifier = Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("manual_fill_button")) {
                 Text("Type kiye text se sheet bharein")
             }

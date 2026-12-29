@@ -11,8 +11,8 @@ android {
     applicationId = "com.vetmpr.mpr"
     minSdk = 24
     targetSdk = 36
-    versionCode = 6
-    versionName = "1.5"
+    versionCode = 7
+    versionName = "1.6"
   }
 
   signingConfigs {
@@ -66,4 +66,5 @@ dependencies {
   implementation(libs.mlkit.text.recognition)
   implementation(libs.mlkit.text.recognition.devanagari)
   debugImplementation(libs.androidx.compose.ui.tooling)
+  testImplementation(libs.junit)
 }

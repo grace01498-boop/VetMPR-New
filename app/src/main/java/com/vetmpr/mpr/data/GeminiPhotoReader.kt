@@ -741,6 +741,15 @@ object GeminiPhotoReader {
         Read column alignment carefully from top headers down to the exact row! If a single photo contains data for multiple sheets (e.g. a handwritten diary page listing Treatment, AI, and Vaccination together), map EACH entry to its correct sheet prefix (s1_, s2_, s3_, or s4_).
         NEVER return auto-calculated total cells marked [SKIP].
 
+
+        ROUGH-PAGE RULES (handwritten diary page, not a printed table):
+        - "गाय इलाज 120, भैंस 80" -> s1_t1_c0=120, s1_t1_c1=80 (institution treatment unless camp named).
+        - Owners/farmers (मालिक/किसान): SC/ST as written; OBC and सामान्य/General go to OTH in Treatment/Vaccination (c17/c21, c26/c30) and to Gen in Breeding beneficiaries. If महिला/female is not written, owners are Male.
+        - Breed semen: "गिर सीमन उपयोग 40, बकाया 160" -> used row (s3_r8_c1=40 conventional default; s2_r9_c1 only if sex sorted written). बकाया/shेष is the closing Net Balance: never return the auto net row; instead set opening balance row (r6) = बकाया + used + issued - received so the auto Net Balance equals the written बकाया.
+        - प्राप्त/received -> received row, जारी/issued -> issued row, शुरुआती/1 अप्रैल -> opening row.
+        - Disease + species: "HS भैंस 300" -> s4_r1_c3; without species use cattle column (ET/PPR use sheep column).
+        - Headings carry to lines below them until a new heading appears.
+
         ${schemaReference()}
 
         OUTPUT FORMAT: Reply with ONLY valid JSON (no markdown fences, no commentary):
@@ -754,6 +763,15 @@ object GeminiPhotoReader {
         Convert Hindi number words (e.g., पच्चीस -> 25, सौ -> 100) and Devanagari digits (०-९) to English digits.
         Route each item to the exact matching proforma (s1_, s2_, s3_, s4_). Multi-sheet notes MUST populate all relevant sheets!
         Never invent data not mentioned by the user. NEVER return [SKIP] auto-total cells.
+
+
+        ROUGH-PAGE RULES (handwritten diary page, not a printed table):
+        - "गाय इलाज 120, भैंस 80" -> s1_t1_c0=120, s1_t1_c1=80 (institution treatment unless camp named).
+        - Owners/farmers (मालिक/किसान): SC/ST as written; OBC and सामान्य/General go to OTH in Treatment/Vaccination (c17/c21, c26/c30) and to Gen in Breeding beneficiaries. If महिला/female is not written, owners are Male.
+        - Breed semen: "गिर सीमन उपयोग 40, बकाया 160" -> used row (s3_r8_c1=40 conventional default; s2_r9_c1 only if sex sorted written). बकाया/shेष is the closing Net Balance: never return the auto net row; instead set opening balance row (r6) = बकाया + used + issued - received so the auto Net Balance equals the written बकाया.
+        - प्राप्त/received -> received row, जारी/issued -> issued row, शुरुआती/1 अप्रैल -> opening row.
+        - Disease + species: "HS भैंस 300" -> s4_r1_c3; without species use cattle column (ET/PPR use sheep column).
+        - Headings carry to lines below them until a new heading appears.
 
         ${schemaReference()}
 
