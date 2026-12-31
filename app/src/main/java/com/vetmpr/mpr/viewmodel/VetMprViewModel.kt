@@ -63,6 +63,8 @@ data class VetMprUiState(
     val verifiedModel: String = "",
     val thinkingMode: AiThinkingMode = AiThinkingMode.BALANCED,
     val isTestingKey: Boolean = false,
+    val serverProxyUrl: String = "",
+    val serverProxyActive: Boolean = false,
     val canUndo: Boolean = false,
     val undoLabel: String = ""
 )
@@ -75,6 +77,7 @@ class VetMprViewModel(
     private var undoSnapshot: Pair<Map<String, String>, Set<String>>? = null
 
     private val initialKey = GeminiKeyStore.load(appContext)
+    private val initialProxy = GeminiKeyStore.loadProxyUrl(appContext)
     private val _uiState = MutableStateFlow(
         VetMprUiState(
             geminiSaved = initialKey.isNotEmpty(),
@@ -82,6 +85,8 @@ class VetMprViewModel(
             keyVerified = GeminiKeyStore.isVerified(appContext),
             verifiedModel = GeminiKeyStore.verifiedModel(appContext),
             thinkingMode = GeminiKeyStore.loadMode(appContext),
+            serverProxyUrl = initialProxy,
+            serverProxyActive = initialProxy.isNotEmpty(),
             sheetFilledCounts = computeSheetCounts(MprCalculator.defaultInitialCells)
         )
     )
@@ -288,7 +293,74 @@ class VetMprViewModel(
                 keyVerified = false,
                 verifiedModel = "",
                 isTestingKey = false,
-                statusBanner = "Cloud AI Key हटा दी गई। चाहें तो नई Key एक बार सेव करें या Offline Table AI इस्तेमाल करें।",
+                statusBanner = "Cloud AI Key हटा दी गई। Server AI URL या नई Key सेव करें, या Offline Table AI इस्तेमाल करें।",
+                statusIsError = false
+            )
+        }
+    }
+
+    fun saveServerProxyUrl(url: String) {
+        val clean = GeminiKeyStore.saveProxyUrl(appContext, url)
+        if (clean.isEmpty()) {
+            _uiState.update {
+                it.copy(
+                    serverProxyUrl = "",
+                    serverProxyActive = false,
+                    statusBanner = "सही https:// Server URL डालें (उदाहरण: https://vetmpr-ai-proxy-xxx.a.run.app)।",
+                    statusIsError = true
+                )
+            }
+            return
+        }
+        _uiState.update {
+            it.copy(
+                serverProxyUrl = clean,
+                serverProxyActive = true,
+                isTestingKey = true,
+                statusBanner = "Server AI URL सेव हो गया — कनेक्शन जाँचा जा रहा है...",
+                statusIsError = false
+            )
+        }
+        viewModelScope.launch {
+            val res = GeminiPhotoReader.testProxy(clean)
+            res.fold(
+                onSuccess = { label ->
+                    _uiState.update {
+                        it.copy(
+                            isTestingKey = false,
+                            keyVerified = true,
+                            verifiedModel = label,
+                            statusBanner = "✅ $label चालू है — अब फोन में कभी API Key डालने की ज़रूरत नहीं!",
+                            statusIsError = false
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(
+                            isTestingKey = false,
+                            keyVerified = false,
+                            statusBanner = "Server URL सेव है, पर जाँच असफल: ${err.message}",
+                            statusIsError = true
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun clearServerProxyUrl() {
+        GeminiKeyStore.clearProxyUrl(appContext)
+        val defaultProxy = GeminiKeyStore.loadProxyUrl(appContext)
+        _uiState.update {
+            it.copy(
+                serverProxyUrl = defaultProxy,
+                serverProxyActive = defaultProxy.isNotEmpty(),
+                statusBanner = if (defaultProxy.isNotEmpty()) {
+                    "कस्टम URL हटाया गया — डिफ़ॉल्ट Server AI फिर सक्रिय।"
+                } else {
+                    "Server AI URL हटाया गया।"
+                },
                 statusIsError = false
             )
         }
@@ -420,17 +492,24 @@ class VetMprViewModel(
 
         viewModelScope.launch {
             val apiKey = GeminiKeyStore.load(appContext)
+            val proxyUrl = GeminiKeyStore.loadProxyUrl(appContext)
+            val hasCloud = proxyUrl.isNotEmpty() || apiKey.isNotEmpty()
             val mode = _uiState.value.thinkingMode
             val target = _uiState.value.scanTargetSheet
+            val progressPrefix = when {
+                proxyUrl.isNotEmpty() -> "Server AI"
+                apiKey.isNotEmpty() -> "Cloud AI"
+                else -> "Offline Table AI"
+            }
             _uiState.update {
                 it.copy(
                     aiState = AiExtractionState.Extracting(currentPhotos.size),
-                    progressText = if (apiKey.isNotEmpty()) {
-                        "Cloud AI: फ़ोटो 1/${currentPhotos.size}..."
+                    progressText = "$progressPrefix: फ़ोटो 1/${currentPhotos.size}...",
+                    statusBanner = if (hasCloud) {
+                        "${currentPhotos.size} फोटो AI से पढ़ी जा रही हैं और चारों प्रपत्रों के टोटल चेक हो रहे हैं..."
                     } else {
-                        "Offline Table AI: फ़ोटो 1/${currentPhotos.size}..."
+                        "${currentPhotos.size} फोटो साफ/सीधी करके पढ़ी जा रही हैं और चारों प्रपत्रों के टोटल चेक हो रहे हैं..."
                     },
-                    statusBanner = "${currentPhotos.size} फोटो साफ/सीधी करके पढ़ी जा रही हैं और चारों प्रपत्रों के टोटल चेक हो रहे हैं...",
                     statusIsError = false
                 )
             }
@@ -440,15 +519,10 @@ class VetMprViewModel(
                 apiKey = apiKey,
                 thinkingMode = mode,
                 targetSheet = target,
+                proxyUrl = proxyUrl,
                 onProgress = { curr, total ->
                     _uiState.update { st ->
-                        st.copy(
-                            progressText = if (apiKey.isNotEmpty()) {
-                                "Cloud AI: फ़ोटो $curr/$total..."
-                            } else {
-                                "Offline Table AI: फ़ोटो $curr/$total..."
-                            }
-                        )
+                        st.copy(progressText = "$progressPrefix: फ़ोटो $curr/$total...")
                     }
                 }
             )
@@ -639,9 +713,13 @@ class VetMprViewModel(
                 .groupingBy { it }.eachCount()
                 .entries.sortedBy { it.key.index }
 
-            val targetSheet = sheetBreakdown.firstOrNull()?.key
-                ?: detectSheet(pr.detectedSheet)
-                ?: state.activeSheet
+            val targetSheet = if (sheetBreakdown.any { it.key == state.activeSheet }) {
+                state.activeSheet
+            } else {
+                sheetBreakdown.firstOrNull()?.key
+                    ?: detectSheet(pr.detectedSheet)
+                    ?: state.activeSheet
+            }
             val breakdownText = sheetBreakdown.joinToString(", ") { "${it.key.shortTitle} (${it.value})" }
             val modeText = if (pr.mergeMode == MergeMode.ADD) "जोड़कर (+)" else "अपडेट करके"
 

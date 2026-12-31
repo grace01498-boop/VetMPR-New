@@ -227,7 +227,7 @@ object OfflineTableParser {
         return when {
             hasVaccWords && !hasTreatWords && !hasBreedWords -> MprSheet.VACCINATION
             hasTreatWords && !hasVaccWords && !hasBreedWords -> MprSheet.TREATMENT
-            hasBreedWords && !hasTreatWords && !hasVaccWords -> MprSheet.SEX_SORTED
+            hasBreedWords && !hasTreatWords && !hasVaccWords -> MprSheet.CONVENTIONAL
             else -> null
         }
     }
@@ -398,8 +398,18 @@ object OfflineTableParser {
                         else -> null
                     }
                     if (feePrefix != null) {
-                        val nums = row.tokens.mapNotNull { cleanTableNumber(it.text) }.filter { it.length <= 6 }
-                        nums.take(6).forEachIndexed { idx, v ->
+                        val allNums = row.tokens.mapNotNull { t -> cleanTableNumber(t.text)?.let { t to it } }
+                            .filter { it.second.length <= 6 }
+                        // Skip printed leading SNO token ("1", "2", "3") before fee columns!
+                        val snoMatch = Regex("""^\s*([1-3])\s*$""").find(row.tokens.firstOrNull()?.text.orEmpty())
+                        val cleanedNums = if (snoMatch != null && allNums.size > 6) {
+                            allNums.drop(1).map { it.second }
+                        } else if (snoMatch != null && allNums.isNotEmpty() && allNums.first().second == snoMatch.groupValues[1]) {
+                            allNums.drop(1).map { it.second }
+                        } else {
+                            allNums.map { it.second }
+                        }
+                        cleanedNums.take(6).forEachIndexed { idx, v ->
                             cells["${feePrefix}_c${idx + 1}"] = v
                         }
                     }
@@ -420,10 +430,10 @@ object OfflineTableParser {
             listOf("sheep") to "c2",
             listOf("goat") to "c3",
             listOf("equine") to "c4",
-            listOf("camel") to "c5",
+            listOf("camels", "camel") to "c5",
             listOf("other") to "c6"
         )
-        hdrRow.tokens.forEach { tok ->
+        listOfNotNull(hdrRow, nextRow).flatMap { it.tokens }.forEach { tok ->
             val l = tok.text.lowercase()
             speciesMap.firstOrNull { (keys, _) -> keys.any { l.startsWith(it) } }?.let { (_, key) ->
                 if (slots.none { it.colKey == key }) slots.add(ColumnSlot(key, tok.centerX))
@@ -519,14 +529,53 @@ object OfflineTableParser {
                         if (nums.size >= 2) cells["s3_cas_l_um"] = nums[1]
                     }
                 }
-                // Parse AI Fee No. of AI (Jdah / Nodal / Pariseva)
+                // Parse AI Fee No. of AI (Jdah / Nodal / Pariseva), ignoring printed rate amounts (50/70/10)
                 if (l.contains("jdah") || l.contains("nodal")) {
-                    val nums = row.tokens.mapNotNull { cleanTableNumber(it.text) }.filter { it.toDoubleOrNull()?.let { d -> d < 1000 } == true }
+                    val sanitizedLine = row.tokens.filterNot {
+                        val t = it.text.lowercase()
+                        t.contains("rs") || t.contains("@") || t in setOf("50)", "70)", "50", "70")
+                    }
+                    val nums = sanitizedLine.mapNotNull { cleanTableNumber(it.text) }.filter { it.toDoubleOrNull()?.let { d -> d < 10000 } == true }
                     if (nums.isNotEmpty()) cells.putIfAbsent("${prefix}_f1_dm", nums[0])
+                    if (nums.size >= 2) cells.putIfAbsent("${prefix}_f1_um", nums[1])
                 }
                 if (l.contains("pariseva") || l.contains("doorstep")) {
-                    val nums = row.tokens.mapNotNull { cleanTableNumber(it.text) }.filter { it.toDoubleOrNull()?.let { d -> d < 1000 } == true }
+                    val sanitizedLine = row.tokens.filterNot {
+                        val t = it.text.lowercase()
+                        t.contains("rs") || t.contains("@") || t in setOf("10)", "10")
+                    }
+                    val nums = sanitizedLine.mapNotNull { cleanTableNumber(it.text) }.filter { it.toDoubleOrNull()?.let { d -> d < 10000 } == true }
                     if (nums.isNotEmpty()) cells.putIfAbsent("${prefix}_f3_dm", nums[0])
+                    if (nums.size >= 2) cells.putIfAbsent("${prefix}_f3_um", nums[1])
+                }
+                // Parse Bharat Pashudhan row (DM AI, DM Uploaded, UM AI, UM Uploaded)
+                if (l.contains("bharat pashudhan") || (l.contains("uploaded") && !l.contains("total"))) {
+                    val nextNums = rows.getOrNull(i + 1)?.tokens?.mapNotNull { cleanTableNumber(it.text) }.orEmpty()
+                    val rowNums = row.tokens.mapNotNull { cleanTableNumber(it.text) }
+                    val bpNums = if (rowNums.size >= 2) rowNums else nextNums
+                    if (bpNums.isNotEmpty()) cells.putIfAbsent("${prefix}_bp1", bpNums[0])
+                    if (bpNums.size >= 2) cells.putIfAbsent("${prefix}_bp2", bpNums[1])
+                    if (bpNums.size >= 3) cells.putIfAbsent("${prefix}_bp3", bpNums[2])
+                    if (bpNums.size >= 4) cells.putIfAbsent("${prefix}_bp4", bpNums[3])
+                }
+                // Parse AI Beneficiaries Male/Female rows (ST, SC, Gen [skip Total], UM ST, UM SC, UM Gen)
+                if (Regex("""^\s*male\b""").containsMatchIn(l) || Regex("""^\s*female\b""").containsMatchIn(l)) {
+                    val gIdx = if (l.trimStart().startsWith("female")) 1 else 0
+                    val nums = row.tokens.mapNotNull { cleanTableNumber(it.text) }
+                    if (nums.size >= 3) {
+                        cells.putIfAbsent("${prefix}_ben_${gIdx}_c0", nums[0])
+                        cells.putIfAbsent("${prefix}_ben_${gIdx}_c1", nums[1])
+                        cells.putIfAbsent("${prefix}_ben_${gIdx}_c2", nums[2])
+                    }
+                    if (nums.size >= 7) {
+                        cells.putIfAbsent("${prefix}_ben_${gIdx}_c4", nums[4])
+                        cells.putIfAbsent("${prefix}_ben_${gIdx}_c5", nums[5])
+                        cells.putIfAbsent("${prefix}_ben_${gIdx}_c6", nums[6])
+                    } else if (nums.size == 6) {
+                        cells.putIfAbsent("${prefix}_ben_${gIdx}_c4", nums[3])
+                        cells.putIfAbsent("${prefix}_ben_${gIdx}_c5", nums[4])
+                        cells.putIfAbsent("${prefix}_ben_${gIdx}_c6", nums[5])
+                    }
                 }
                 continue
             }
@@ -573,9 +622,9 @@ object OfflineTableParser {
             "gir" to "c1", "rathi" to "c2", "thar" to "c3", "parkar" to "c3",
             "sahiwal" to "c4", "kankrej" to "c5", "others" to "c6",
             "hf cross" to "c7", "jersy" to "c8", "jersey" to "c8",
-            "100%" to "c9", "murrah" to "c12", "surti" to "c13"
+            "imp" to "c9", "100%" to "c9", "murrah" to "c12", "surti" to "c13"
         )
-        hdrTokens.forEach { tok ->
+        hdrTokens.forEachIndexed { idx, tok ->
             val l = tok.text.lowercase()
             matchers.firstOrNull { (k, _) -> l.contains(k) }?.let { (_, col) ->
                 if (col == "c9" && slots.any { it.colKey == "c9" } && slots.none { it.colKey == "c10" }) {
@@ -584,8 +633,13 @@ object OfflineTableParser {
                     slots.add(ColumnSlot(col, tok.centerX))
                 }
             }
-            if (l == "hf" && slots.none { it.colKey == "c7" }) {
-                slots.add(ColumnSlot("c7", tok.centerX))
+            if (l == "hf") {
+                val neighbor = (hdrTokens.getOrNull(idx + 1)?.text.orEmpty() + " " + hdrTokens.getOrNull(idx - 1)?.text.orEmpty()).lowercase()
+                if (neighbor.contains("100") || neighbor.contains("imp")) {
+                    if (slots.none { it.colKey == "c9" }) slots.add(ColumnSlot("c9", tok.centerX))
+                } else if (slots.none { it.colKey == "c7" }) {
+                    slots.add(ColumnSlot("c7", tok.centerX))
+                }
             } else if ((l == "jr" || l.contains("jr")) && slots.none { it.colKey == "c10" }) {
                 slots.add(ColumnSlot("c10", tok.centerX))
             }
@@ -648,7 +702,7 @@ object OfflineTableParser {
                     l.contains("1.2") || l.contains("tsp") -> "s4_c2"
                     l.contains("1.3") || (l.contains("rkvy") && l.contains("gen")) -> "s4_c3"
                     l.contains("1.4") || l.contains("gushala") || (l.contains("rkvy") && l.contains("gau")) -> "s4_c4"
-                    Regex("""\b2\.?\s*gaushala""").containsMatchIn(l) -> "s4_c5"
+                    Regex("""\b2\.?\s*gaushala""").containsMatchIn(l) && !l.contains("rkvy") -> "s4_c5"
                     l.contains("3.1") || l.contains("bhed") -> "s4_c6"
                     l.contains("3.2") || l.contains("kharif") -> "s4_c7"
                     l.contains("4.") && l.contains("ascad") -> "s4_c8"
@@ -691,9 +745,15 @@ object OfflineTableParser {
         val bruX = findDiseaseX("bruc")
         val lsdX = findDiseaseX("lsd")
         val etX = findDiseaseX("et")
+        val poxX = findDiseaseX("pox") ?: topToks.firstOrNull { it.text.lowercase().contains("pox") }?.centerX
+            ?: subToks.firstOrNull { it.text.lowercase().contains("pox") }?.centerX
         val pprX = findDiseaseX("ppr")
         val arvX = findDiseaseX("arv")
         val csfX = findDiseaseX("csf")
+        val othDiseaseX = topToks.firstOrNull {
+            val tl = it.text.trim().lowercase()
+            (tl == "others" || tl == "other") && (csfX == null || it.centerX > csfX)
+        }?.centerX
 
         if (hsX != null) {
             slots.add(ColumnSlot("c2", hsX - 18))
@@ -718,6 +778,7 @@ object OfflineTableParser {
             slots.add(ColumnSlot("c13", etX - 18))
             slots.add(ColumnSlot("c14", etX + 22))
         }
+        if (poxX != null) slots.add(ColumnSlot("c15", poxX))
         if (pprX != null) {
             slots.add(ColumnSlot("c16", pprX - 16))
             slots.add(ColumnSlot("c17", pprX + 18))
@@ -728,24 +789,35 @@ object OfflineTableParser {
             slots.add(ColumnSlot("c20", arvX + 20))
         }
         if (csfX != null) slots.add(ColumnSlot("c21", csfX))
+        if (othDiseaseX != null) slots.add(ColumnSlot("c22", othDiseaseX))
 
-        // Refine using sub-row Cattle/Buffalo/Sheep/Goat headers if present
+        // Refine using sub-row Cattle/Buffalo/Sheep/Goat headers for ALL diseases
         val cattleToks = subToks.filter { it.text.lowercase().startsWith("cattle") }
         val buffToks = subToks.filter { it.text.lowercase().startsWith("buff") }
-        if (hsX != null) {
-            cattleToks.minByOrNull { abs(it.centerX - hsX) }?.let { t ->
-                if (abs(t.centerX - hsX) < 120) {
-                    slots.removeAll { it.colKey == "c2" }
-                    slots.add(ColumnSlot("c2", t.centerX))
+        val sheepToks = subToks.filter { it.text.lowercase().startsWith("sheep") }
+        val goatToks = subToks.filter { it.text.lowercase().startsWith("goat") }
+
+        fun refinePair(anchorX: Int?, firstCol: String, secondCol: String, firstToks: List<Token>, secondToks: List<Token>) {
+            if (anchorX == null) return
+            firstToks.minByOrNull { abs(it.centerX - anchorX) }?.let { t ->
+                if (abs(t.centerX - anchorX) < 120) {
+                    slots.removeAll { it.colKey == firstCol }
+                    slots.add(ColumnSlot(firstCol, t.centerX))
                 }
             }
-            buffToks.minByOrNull { abs(it.centerX - hsX) }?.let { t ->
-                if (abs(t.centerX - hsX) < 150) {
-                    slots.removeAll { it.colKey == "c3" }
-                    slots.add(ColumnSlot("c3", t.centerX))
+            secondToks.minByOrNull { abs(it.centerX - anchorX) }?.let { t ->
+                if (abs(t.centerX - anchorX) < 150) {
+                    slots.removeAll { it.colKey == secondCol }
+                    slots.add(ColumnSlot(secondCol, t.centerX))
                 }
             }
         }
+        refinePair(hsX, "c2", "c3", cattleToks, buffToks)
+        refinePair(bqX, "c4", "c5", cattleToks, buffToks)
+        refinePair(fmdX, "c6", "c7", cattleToks, buffToks)
+        refinePair(bruX, "c10", "c11", cattleToks, buffToks)
+        refinePair(etX, "c13", "c14", sheepToks, goatToks)
+        refinePair(pprX, "c16", "c17", sheepToks, goatToks)
 
         // Total, Male SC/ST/OTH/Tot, Female SC/ST/OTH/Tot, Grand
         val scToks = subToks.filter { it.text.trim().lowercase() == "sc" }

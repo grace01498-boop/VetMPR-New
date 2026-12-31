@@ -110,9 +110,29 @@ class RegisterAiExtractor {
                         rawFullText = finalPass.fullText,
                         targetSheet = targetSheet
                     )
-                    // Extra fallback from origin/main (v1.6): handle plain-Hindi rough notes via RoughDataParser
-                    val effectiveCells = if (parsed.cells.isEmpty() && finalPass.fullText.isNotBlank()) {
-                        com.vetmpr.mpr.domain.RoughDataParser.parse(finalPass.fullText).cells
+                    // Fix: Run RoughDataParser whenever ZERO data cells were extracted (even if date/month meta was found!)
+                    val parsedDataCount = parsed.cells.keys.count {
+                        !MprFieldLabels.isMonthField(it) && !MprFieldLabels.isDateField(it)
+                    }
+                    var fallbackNote = ""
+                    val effectiveCells = if (parsedDataCount == 0 && finalPass.fullText.isNotBlank()) {
+                        val mergedFallback = LinkedHashMap<String, String>(parsed.cells)
+                        val rough = com.vetmpr.mpr.domain.RoughDataParser.parse(finalPass.fullText).cells
+                        rough.forEach { (k, v) -> mergedFallback.putIfAbsent(k, v) }
+                        val afterRoughCount = mergedFallback.keys.count {
+                            !MprFieldLabels.isMonthField(it) && !MprFieldLabels.isDateField(it)
+                        }
+                        if (afterRoughCount > 0) {
+                            fallbackNote = "RoughDataParser matched $afterRoughCount fields"
+                        } else {
+                            val kw = parseInlineKeywords(finalPass.fullText, targetSheet).extractedCells
+                            kw.forEach { (k, v) -> mergedFallback.putIfAbsent(k, v) }
+                            val afterKwCount = mergedFallback.keys.count {
+                                !MprFieldLabels.isMonthField(it) && !MprFieldLabels.isDateField(it)
+                            }
+                            if (afterKwCount > 0) fallbackNote = "Keyword fallback matched $afterKwCount fields"
+                        }
+                        mergedFallback
                     } else {
                         parsed.cells
                     }
@@ -120,8 +140,8 @@ class RegisterAiExtractor {
                     if (photoIndex > 0) summaryBuilder.append("\n---\n")
                     summaryBuilder.append("Photo ").append(photoIndex + 1).append(": ")
                         .append(
-                            if (parsed.cells.isEmpty() && effectiveCells.isNotEmpty()) {
-                                "RoughDataParser matched ${effectiveCells.size} Hindi fields"
+                            if (fallbackNote.isNotEmpty()) {
+                                "$fallbackNote\n${parsed.debugSummary}"
                             } else {
                                 parsed.debugSummary
                             }
@@ -160,25 +180,29 @@ class RegisterAiExtractor {
     }
 
     /**
-     * Smart photo extraction: uses optional Gemini Vision when apiKey is present,
-     * otherwise runs the upgraded zero-API offline 2D Table + Diary engine.
+     * Smart photo extraction:
+     * 1) Server AI Proxy (zero API key needed on user's phone!)
+     * 2) Device-saved encrypted Gemini API key
+     * 3) Zero-API Offline 2D Table + Diary + RoughDataParser engine
      */
     suspend fun extractFromPhotosSmart(
         photos: List<Bitmap>,
         apiKey: String,
         thinkingMode: AiThinkingMode = AiThinkingMode.BALANCED,
         targetSheet: MprSheet? = null,
+        proxyUrl: String = "",
         onProgress: ((current: Int, total: Int) -> Unit)? = null
     ): Result<RegisterExtractionOutput> {
+        val cleanProxy = GeminiKeyStore.sanitizeProxyUrl(proxyUrl)
         val key = GeminiKeyStore.sanitizeKey(apiKey)
-        if (key.isEmpty()) return extractFromPhotos(photos, targetSheet, onProgress)
-        val gemini = GeminiPhotoReader.extract(photos, key, thinkingMode, targetSheet, onProgress)
+        if (cleanProxy.isEmpty() && key.isEmpty()) return extractFromPhotos(photos, targetSheet, onProgress)
+        val gemini = GeminiPhotoReader.extract(photos, key, thinkingMode, targetSheet, cleanProxy, onProgress)
         if (gemini.isSuccess) return gemini
-        val geminiError = gemini.exceptionOrNull()?.message ?: "Gemini error"
+        val geminiError = gemini.exceptionOrNull()?.message ?: "AI error"
         val mlkit = extractFromPhotos(photos, targetSheet, onProgress)
         return if (mlkit.isSuccess) {
             val base = mlkit.getOrNull()!!
-            val note = "⚠ Cloud AI नहीं चला ($geminiError)\nआपकी saved Key सुरक्षित है — फ़िलहाल Offline Table AI से पढ़ा गया है, Review में जाँच लें।\n\n" + base.recognizedText
+            val note = "⚠ Cloud/Server AI नहीं चला ($geminiError)\nफ़िलहाल Offline Table AI से पढ़ा गया है, Review में जाँच लें।\n\n" + base.recognizedText
             Result.success(base.copy(recognizedText = note))
         } else {
             Result.failure(IllegalStateException(geminiError))

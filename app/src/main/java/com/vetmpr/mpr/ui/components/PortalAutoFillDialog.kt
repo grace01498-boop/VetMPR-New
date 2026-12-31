@@ -429,10 +429,11 @@ private fun PortalBrowserView(
                 } else {
                     scope.launch {
                         val apiKey = GeminiKeyStore.load(ctx)
+                        val proxyUrl = GeminiKeyStore.loadProxyUrl(ctx)
                         val online = NetworkMonitor.isOnline(ctx)
                         val offlineMatches = PortalFieldMapper.matchOffline(fields, computedCells, portal.targetSheet)
-                        val finalMatches = if (apiKey.isNotEmpty() && online) {
-                            val aiRes = GeminiPhotoReader.mapPortalFields(fields, computedCells, portal.targetSheet, apiKey)
+                        val finalMatches = if ((proxyUrl.isNotEmpty() || apiKey.isNotEmpty()) && online) {
+                            val aiRes = GeminiPhotoReader.mapPortalFields(fields, computedCells, portal.targetSheet, apiKey, proxyUrl)
                             aiRes.getOrNull()?.takeIf { it.isNotEmpty() } ?: offlineMatches
                         } else {
                             offlineMatches

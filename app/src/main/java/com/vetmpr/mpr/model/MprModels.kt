@@ -14,11 +14,11 @@ enum class MprSheet(
         hindiHint = "उपचार",
         officialTitle = "Monthly Progress Report (HEALTH ACTIVITIES - TREATMENT) (2025-26)"
     ),
-    SEX_SORTED(
+    VACCINATION(
         index = 1,
-        shortTitle = "2. Sex Sorted",
-        hindiHint = "सेक्स सॉर्टेड",
-        officialTitle = "Monthly Progress Report (Breeding Activities with Sex Sorted Semen) (2025-26)"
+        shortTitle = "2. Vaccination",
+        hindiHint = "टीकाकरण",
+        officialTitle = "Monthly Progress Report (HEALTH ACTIVITIES - VACCINATION) 2025-26"
     ),
     CONVENTIONAL(
         index = 2,
@@ -26,11 +26,11 @@ enum class MprSheet(
         hindiHint = "कन्वेंशनल",
         officialTitle = "Monthly Progress Report (Breeding Activities with Conventional Semen) (2025-26)"
     ),
-    VACCINATION(
+    SEX_SORTED(
         index = 3,
-        shortTitle = "4. Vaccination",
-        hindiHint = "टीकाकरण",
-        officialTitle = "Monthly Progress Report (HEALTH ACTIVITIES - VACCINATION) 2025-26"
+        shortTitle = "4. Sex Sorted",
+        hindiHint = "सेक्स सॉर्टेड",
+        officialTitle = "Monthly Progress Report (Breeding Activities with Sex Sorted Semen) (2025-26)"
     )
 }
 

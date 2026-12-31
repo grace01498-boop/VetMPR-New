@@ -109,6 +109,43 @@ object GeminiKeyStore {
             .edit().putString(KEY_MODE, mode.name).commit()
     }
 
+    const val KEY_PROXY_URL = "ai_server_proxy_url"
+
+    fun sanitizeProxyUrl(raw: String): String {
+        val u = raw.trim().trimEnd('/')
+        if (u.isEmpty()) return ""
+        val lower = u.lowercase()
+        if (!lower.startsWith("https://") && !lower.startsWith("http://")) return ""
+        return u
+    }
+
+    fun loadProxyUrl(context: Context): String {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val saved = sanitizeProxyUrl(prefs.getString(KEY_PROXY_URL, "").orEmpty())
+        if (saved.isNotEmpty()) return saved
+        return try {
+            sanitizeProxyUrl(com.vetmpr.mpr.BuildConfig.DEFAULT_AI_PROXY_URL)
+        } catch (_: Throwable) {
+            ""
+        }
+    }
+
+    fun saveProxyUrl(context: Context, url: String): String {
+        val clean = sanitizeProxyUrl(url)
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_PROXY_URL, clean)
+            .commit()
+        return clean
+    }
+
+    fun clearProxyUrl(context: Context) {
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .remove(KEY_PROXY_URL)
+            .commit()
+    }
+
     fun maskedPreview(key: String): String {
         val k = sanitizeKey(key)
         if (k.isEmpty()) return ""

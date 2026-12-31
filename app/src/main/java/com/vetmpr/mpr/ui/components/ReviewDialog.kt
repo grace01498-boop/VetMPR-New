@@ -196,14 +196,14 @@ fun ReviewDialog(
                     ) {
                         Text("AI Sheet:", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         FilterChip(
-                            selected = groupedBySheet.containsKey(MprSheet.SEX_SORTED),
-                            onClick = { onRemapBreedingSheet(MprSheet.SEX_SORTED) },
-                            label = { Text("2. Sex Sorted", style = MaterialTheme.typography.labelSmall) }
-                        )
-                        FilterChip(
                             selected = groupedBySheet.containsKey(MprSheet.CONVENTIONAL),
                             onClick = { onRemapBreedingSheet(MprSheet.CONVENTIONAL) },
                             label = { Text("3. Conv.", style = MaterialTheme.typography.labelSmall) }
+                        )
+                        FilterChip(
+                            selected = groupedBySheet.containsKey(MprSheet.SEX_SORTED),
+                            onClick = { onRemapBreedingSheet(MprSheet.SEX_SORTED) },
+                            label = { Text("4. Sex Sorted", style = MaterialTheme.typography.labelSmall) }
                         )
                     }
                 }

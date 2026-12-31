@@ -1,0 +1,13 @@
+{
+  "name": "vetmpr-ai-proxy",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Zero-dependency server-side Gemini AI proxy for VetMPR Android app so the API key stays strictly on the server.",
+  "main": "index.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node index.js"
+  }
+}

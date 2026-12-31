@@ -176,7 +176,8 @@ fun VetMprHomeScreen(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             BrandTopBar(
-                geminiActive = state.geminiSaved,
+                geminiActive = state.geminiSaved || state.serverProxyActive,
+                serverProxyActive = state.serverProxyActive,
                 isOnline = isOnline,
                 onControlCenterClick = { showControlCenter = true },
                 onPrintClick = printAll,
@@ -215,7 +216,7 @@ fun VetMprHomeScreen(
                 modifier = Modifier.padding(horizontal = 14.dp)
             )
 
-            // 2) Executive KPI Summary Strip
+            // 2) Executive KPI Summary Strip (in exact 4-page order: Treatment, Vaccination, Conventional, Sex Sorted)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -224,32 +225,32 @@ fun VetMprHomeScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 ExecutiveKpiCard(
-                    label = "उपचार (M)",
+                    label = "1. उपचार (M)",
                     value = state.kpiSummary.treatedTotalMonth,
                     icon = Icons.Default.MedicalServices,
                     accentColor = MaterialTheme.colorScheme.primary,
                     containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
                 )
                 ExecutiveKpiCard(
-                    label = "सेक्स सॉर्टेड AI",
-                    value = state.kpiSummary.sexSortedAiMonth,
-                    icon = Icons.Default.Biotech,
-                    accentColor = MaterialTheme.colorScheme.secondary,
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)
+                    label = "2. टीकाकरण",
+                    value = state.kpiSummary.vaccinationsMonth,
+                    icon = Icons.Default.Vaccines,
+                    accentColor = MaterialTheme.colorScheme.tertiary,
+                    containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f)
                 )
                 ExecutiveKpiCard(
-                    label = "कन्वेंशनल AI",
+                    label = "3. कन्वेंशनल AI",
                     value = state.kpiSummary.conventionalAiMonth,
                     icon = Icons.Default.Pets,
                     accentColor = MaterialTheme.colorScheme.primary,
                     containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f)
                 )
                 ExecutiveKpiCard(
-                    label = "टीकाकरण",
-                    value = state.kpiSummary.vaccinationsMonth,
-                    icon = Icons.Default.Vaccines,
-                    accentColor = MaterialTheme.colorScheme.tertiary,
-                    containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f)
+                    label = "4. सेक्स सॉर्टेड AI",
+                    value = state.kpiSummary.sexSortedAiMonth,
+                    icon = Icons.Default.Biotech,
+                    accentColor = MaterialTheme.colorScheme.secondary,
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)
                 )
                 ExecutiveKpiCard(
                     label = "AI शुल्क (₹)",
@@ -268,6 +269,7 @@ fun VetMprHomeScreen(
                 statusIsError = state.statusIsError,
                 progressText = state.progressText,
                 scanTargetSheet = state.scanTargetSheet,
+                activePageSheet = state.activeSheet,
                 onSelectTargetSheet = { viewModel.selectScanTargetSheet(it) },
                 onPhotosAdded = { viewModel.onPhotosAdded(it) },
                 onPhotoRemoved = { viewModel.onPhotoRemoved(it) },
@@ -280,6 +282,10 @@ fun VetMprHomeScreen(
                 verifiedModel = state.verifiedModel,
                 thinkingMode = state.thinkingMode,
                 isTestingKey = state.isTestingKey,
+                serverProxyUrl = state.serverProxyUrl,
+                serverProxyActive = state.serverProxyActive,
+                onSaveProxyUrl = { viewModel.saveServerProxyUrl(it) },
+                onClearProxyUrl = { viewModel.clearServerProxyUrl() },
                 onSaveKey = { viewModel.saveGeminiKey(it) },
                 onClearKey = { viewModel.clearGeminiKey() },
                 onTestKey = { viewModel.testGeminiKey() },
@@ -636,6 +642,7 @@ fun VetMprHomeScreen(
 @Composable
 private fun BrandTopBar(
     geminiActive: Boolean,
+    serverProxyActive: Boolean = false,
     isOnline: Boolean,
     onControlCenterClick: () -> Unit,
     onPrintClick: () -> Unit,
@@ -711,6 +718,7 @@ private fun BrandTopBar(
                         Text(
                             text = when {
                                 !isOnline -> "Offline Mode • Auto-Save Ready"
+                                serverProxyActive -> "Online • Server AI (No Key Needed)"
                                 geminiActive -> "Online • Cloud + Offline AI"
                                 else -> "Online • Offline AI Ready"
                             },
@@ -941,9 +949,9 @@ private fun ProfessionalBottomNav(
 ) {
     val tabs = listOf(
         SheetTab(MprSheet.TREATMENT, "1. उपचार", Icons.Default.MedicalServices),
-        SheetTab(MprSheet.SEX_SORTED, "2. सेक्स सॉर्ट", Icons.Default.Biotech),
+        SheetTab(MprSheet.VACCINATION, "2. टीकाकरण", Icons.Default.Vaccines),
         SheetTab(MprSheet.CONVENTIONAL, "3. कन्वेंशन", Icons.Default.Pets),
-        SheetTab(MprSheet.VACCINATION, "4. टीकाकरण", Icons.Default.Vaccines)
+        SheetTab(MprSheet.SEX_SORTED, "4. सेक्स सॉर्ट", Icons.Default.Biotech)
     )
     NavigationBar(
         containerColor = MaterialTheme.colorScheme.surface,

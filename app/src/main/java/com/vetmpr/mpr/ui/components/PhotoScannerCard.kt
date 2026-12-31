@@ -97,6 +97,7 @@ fun PhotoScannerCard(
     statusIsError: Boolean,
     progressText: String,
     scanTargetSheet: MprSheet? = null,
+    activePageSheet: MprSheet = MprSheet.TREATMENT,
     onSelectTargetSheet: (MprSheet?) -> Unit = {},
     onPhotosAdded: (List<Bitmap>) -> Unit,
     onPhotoRemoved: (String) -> Unit,
@@ -109,6 +110,10 @@ fun PhotoScannerCard(
     verifiedModel: String = "",
     thinkingMode: AiThinkingMode = AiThinkingMode.BALANCED,
     isTestingKey: Boolean = false,
+    serverProxyUrl: String = "",
+    serverProxyActive: Boolean = false,
+    onSaveProxyUrl: (String) -> Unit = {},
+    onClearProxyUrl: () -> Unit = {},
     onSaveKey: (String) -> Unit = {},
     onClearKey: () -> Unit = {},
     onTestKey: () -> Unit = {},
@@ -122,6 +127,7 @@ fun PhotoScannerCard(
     var showAiSettings by remember { mutableStateOf(false) }
     var keyVisible by remember { mutableStateOf(false) }
     var keyText by remember { mutableStateOf("") }
+    var proxyInput by remember(serverProxyUrl) { mutableStateOf(serverProxyUrl) }
 
     val readClipboard: () -> String = {
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
@@ -208,9 +214,10 @@ fun PhotoScannerCard(
                         )
                         Text(
                             text = when {
+                                serverProxyActive -> "✨ Server AI Active • कोई API Key डालने की ज़रूरत नहीं!"
                                 keyVerified -> "✨ AI Verified (${verifiedModel.ifBlank { "Gemini" }}) • 2-Pass Total Check"
                                 geminiSaved -> "✨ AI Active ($maskedKey) • 2-Pass Total Check"
-                                else -> "Offline Table AI तैयार • परफेक्ट AI के लिए 1 बार Key सेव करें"
+                                else -> "Offline Table AI तैयार • Server AI या 1-बार Key सेव करें"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.tertiary
@@ -221,13 +228,41 @@ fun PhotoScannerCard(
                     Icon(
                         imageVector = Icons.Default.Settings,
                         contentDescription = "AI Settings",
-                        tint = if (geminiSaved) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = if (serverProxyActive || geminiSaved) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
 
-            // Once saved: show ONLY a clean status pill (API key input stays completely hidden unless user taps ⚙)
-            if (geminiSaved) {
+            // Once Server Proxy or Device Key is saved: show ONLY a clean status pill (API key input stays hidden unless user taps ⚙)
+            if (serverProxyActive) {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = Color(0xFFE8F5E9),
+                    border = BorderStroke(1.dp, Color(0xFFA5D6A7))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(if (isTestingKey) Color(0xFFF59E0B) else Color(0xFF16A34A))
+                        )
+                        Text(
+                            text = if (isTestingKey) {
+                                "Server AI जाँचा जा रहा है..."
+                            } else {
+                                "Server AI चालू है — Key सर्वर पर सुरक्षित है, बार-बार नहीं माँगेगा!"
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = Color(0xFF1B5E20)
+                        )
+                    }
+                }
+            } else if (geminiSaved) {
                 Surface(
                     shape = RoundedCornerShape(20.dp),
                     color = Color(0xFFE8F5E9),
@@ -433,6 +468,47 @@ fun PhotoScannerCard(
                             }
                         }
 
+                        // Server-Side AI Proxy URL (keeps API key strictly on the server — zero key on phone!)
+                        Text(
+                            text = "Server AI URL (वैकल्पिक — Key सर्वर पर रहे):",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        OutlinedTextField(
+                            value = proxyInput,
+                            onValueChange = { proxyInput = it },
+                            label = { Text("https://your-vetmpr-proxy.a.run.app") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = {
+                                    onSaveProxyUrl(proxyInput.trim())
+                                    showAiSettings = false
+                                },
+                                enabled = proxyInput.trim().startsWith("http", ignoreCase = true) && !isTestingKey,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Save Server URL", style = MaterialTheme.typography.labelMedium)
+                            }
+                            if (serverProxyActive) {
+                                OutlinedButton(
+                                    onClick = {
+                                        onClearProxyUrl()
+                                        proxyInput = ""
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                                ) {
+                                    Text("Reset", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+
                         // AI Accuracy / Speed Mode Chips
                         Text(
                             text = "AI Reading Mode:",
@@ -457,7 +533,7 @@ fun PhotoScannerCard(
                 }
             }
 
-            // Target Sheet Selector (helps cropped photos without header map with 100% accuracy offline!)
+            // Target Sheet Selector (helps cropped photos without header map with 100% accuracy!)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -468,13 +544,20 @@ fun PhotoScannerCard(
                 FilterChip(
                     selected = scanTargetSheet == null,
                     onClick = { onSelectTargetSheet(null) },
-                    label = { Text("Auto (4 Sheets)", style = MaterialTheme.typography.labelSmall) }
+                    label = { Text("Auto (4 पेज)", style = MaterialTheme.typography.labelSmall) }
                 )
                 MprSheet.entries.forEach { sh ->
                     FilterChip(
                         selected = scanTargetSheet == sh,
                         onClick = { onSelectTargetSheet(sh) },
-                        label = { Text(sh.shortTitle, style = MaterialTheme.typography.labelSmall) }
+                        label = {
+                            Text(
+                                text = if (sh == activePageSheet) "● ${sh.shortTitle}" else sh.shortTitle,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = if (sh == activePageSheet) FontWeight.Bold else FontWeight.Medium
+                                )
+                            )
+                        }
                     )
                 }
             }

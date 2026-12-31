@@ -60,7 +60,7 @@ fun Sheet4VaccinationView(
         ) {
             Column(modifier = Modifier.padding(14.dp)) {
                 Text(
-                    text = "प्रपत्र 4: टीकाकरण (Health Activities — Vaccination)",
+                    text = "प्रपत्र 2: टीकाकरण (Health Activities — Vaccination)",
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.primary
                 )

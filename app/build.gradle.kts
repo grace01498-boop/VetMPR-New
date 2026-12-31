@@ -11,8 +11,10 @@ android {
     applicationId = "com.vetmpr.mpr"
     minSdk = 24
     targetSdk = 36
-    versionCode = 13
-    versionName = "3.1"
+    versionCode = 14
+    versionName = "3.2"
+    val proxyUrl = (System.getenv("AI_PROXY_URL") ?: "").trim().replace("\"", "")
+    buildConfigField("String", "DEFAULT_AI_PROXY_URL", "\"$proxyUrl\"")
   }
 
   signingConfigs {

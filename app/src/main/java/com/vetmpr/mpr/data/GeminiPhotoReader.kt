@@ -96,8 +96,46 @@ object GeminiPhotoReader {
         }
     }
 
+    /** Lightweight verification against the Server AI Proxy (no API key on phone). */
+    suspend fun testProxy(proxyUrl: String): Result<String> = withContext(Dispatchers.IO) {
+        val cleanProxy = GeminiKeyStore.sanitizeProxyUrl(proxyUrl)
+        if (cleanProxy.isEmpty()) {
+            return@withContext Result.failure(IllegalArgumentException("Sahi https:// Server Proxy URL daalein."))
+        }
+        try {
+            val conn = (URL("$cleanProxy/v1/ai/verify").openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 20000
+                readTimeout = 25000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+            }
+            val resp = try {
+                conn.outputStream.use { it.write("{}".toByteArray(Charsets.UTF_8)) }
+                val code = conn.responseCode
+                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                if (code !in 200..299) throw ApiHttpException(code, text)
+                text
+            } finally {
+                conn.disconnect()
+            }
+            val obj = JSONObject(resp)
+            if (!obj.optBoolean("ok", false)) {
+                return@withContext Result.failure(IllegalStateException(obj.optString("error", "Server verification failed")))
+            }
+            val model = obj.optString("model", MODEL).ifBlank { MODEL }
+            Result.success("Server AI ($model)")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(IllegalStateException(friendlyError(e)))
+        }
+    }
+
     /**
      * Multi-photo extraction with automatic 2-pass self-verification:
+     * - Supports Server AI Proxy (zero API key on user's phone!) OR device-saved Gemini API key.
      * - Analyzes each photo independently (respecting optional targetSheet).
      * - Extracts photoTotals (ocrTotals) + per-cell confidence flags.
      * - If MprCalculator disagrees with any photo total, automatically runs ONE
@@ -108,13 +146,15 @@ object GeminiPhotoReader {
         apiKey: String,
         thinkingMode: AiThinkingMode = AiThinkingMode.BALANCED,
         targetSheet: MprSheet? = null,
+        proxyUrl: String = "",
         onProgress: ((current: Int, total: Int) -> Unit)? = null
     ): Result<RegisterExtractionOutput> = withContext(Dispatchers.IO) {
         try {
+            val cleanProxy = GeminiKeyStore.sanitizeProxyUrl(proxyUrl)
             val key = GeminiKeyStore.sanitizeKey(apiKey)
-            if (key.isEmpty()) {
+            if (cleanProxy.isEmpty() && key.isEmpty()) {
                 return@withContext Result.failure(
-                    IllegalStateException("Gemini API key saved nahi hai — offline reader chalaya gaya.")
+                    IllegalStateException("Server AI / Gemini API key configured nahi hai — offline reader chalaya gaya.")
                 )
             }
             if (bitmaps.isEmpty()) {
@@ -136,7 +176,7 @@ object GeminiPhotoReader {
             for ((index, bmp) in bitmaps.withIndex()) {
                 onProgress?.invoke(index + 1, bitmaps.size)
                 val pageLabel = "Photo ${index + 1}/${bitmaps.size}"
-                val pageResult = extractSinglePhoto(bmp, key, thinkingMode, targetSheet, pageLabel)
+                val pageResult = extractSinglePhoto(bmp, key, thinkingMode, targetSheet, pageLabel, cleanProxy)
                 pageResult.fold(
                     onSuccess = { out ->
                         anySuccess = true
@@ -289,7 +329,8 @@ object GeminiPhotoReader {
         key: String,
         thinkingMode: AiThinkingMode,
         targetSheet: MprSheet?,
-        pageLabel: String
+        pageLabel: String,
+        proxyUrl: String = ""
     ): Result<SinglePageResult> {
         var resized: Bitmap? = null
         return try {
@@ -304,7 +345,8 @@ object GeminiPhotoReader {
                 inlineImage = inline,
                 prompt = buildPhotoPrompt(pageLabel, targetSheet),
                 key = key,
-                thinkingLevel = thinkingMode.level
+                thinkingLevel = thinkingMode.level,
+                proxyUrl = proxyUrl
             )
             val parsed1 = finalizeParsed(parseGeminiJson(unwrapGeminiResponse(pass1.first)))
             val models = mutableListOf(pass1.second)
@@ -328,7 +370,8 @@ object GeminiPhotoReader {
                     inlineImage = inline,
                     prompt = pass2Prompt,
                     key = key,
-                    thinkingLevel = "HIGH"
+                    thinkingLevel = "HIGH",
+                    proxyUrl = proxyUrl
                 )
                 models.add(pass2.second)
                 val parsed2 = finalizeParsed(parseGeminiJson(unwrapGeminiResponse(pass2.first)))
@@ -366,7 +409,8 @@ object GeminiPhotoReader {
         inlineImage: JSONObject,
         prompt: String,
         key: String,
-        thinkingLevel: String
+        thinkingLevel: String,
+        proxyUrl: String = ""
     ): Pair<String, String> {
         val parts = JSONArray()
             .put(JSONObject().put("text", prompt))
@@ -378,18 +422,49 @@ object GeminiPhotoReader {
         val body = JSONObject()
             .put("contents", contents)
             .put("generationConfig", genConfig)
-        return postWithFallback(key, body.toString(), timeoutMs = 90000)
+        return postWithFallback(key, body.toString(), timeoutMs = 90000, proxyUrl = proxyUrl)
     }
 
-    private fun postWithFallback(key: String, jsonBody: String, timeoutMs: Int): Pair<String, String> {
+    private fun postWithFallback(
+        key: String,
+        jsonBody: String,
+        timeoutMs: Int,
+        proxyUrl: String = ""
+    ): Pair<String, String> {
         val now = System.currentTimeMillis()
         if (now < circuitOpenUntilMs) {
             val waitSec = ((circuitOpenUntilMs - now) + 999L) / 1000L
-            throw IllegalStateException("AI server अस्थायी रूप से व्यस्त था — सुरक्षा मोड (${waitSec}s)। आपकी saved Key सुरक्षित है, अभी Offline AI से काम होगा।")
+            throw IllegalStateException("AI server अस्थायी रूप से व्यस्त था — सुरक्षा मोड (${waitSec}s)। अभी Offline AI से काम होगा।")
         }
+        val cleanProxy = GeminiKeyStore.sanitizeProxyUrl(proxyUrl)
         totalCalls++
-        var lastError: Exception? = null
         val startMs = System.currentTimeMillis()
+        if (cleanProxy.isNotEmpty()) {
+            return try {
+                val url = "$cleanProxy/v1/ai/generate"
+                val (text, modelHeader) = postJsonWithMeta(url, "", jsonBody, timeoutMs)
+                val modelUsed = modelHeader.ifBlank { "server-proxy" }
+                successCount++
+                totalLatencyMs += (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
+                lastModelUsed = modelUsed
+                consecutiveServerFailures = 0
+                circuitOpenUntilMs = 0L
+                text to modelUsed
+            } catch (e: ApiHttpException) {
+                failureCount++
+                if (e.code >= 500) {
+                    consecutiveServerFailures++
+                    if (consecutiveServerFailures >= CIRCUIT_THRESHOLD) {
+                        circuitOpenUntilMs = System.currentTimeMillis() + CIRCUIT_COOLDOWN_MS
+                    }
+                }
+                throw e
+            } catch (e: Exception) {
+                failureCount++
+                throw e
+            }
+        }
+        var lastError: Exception? = null
         for ((idx, model) in MODEL_CHAIN.withIndex()) {
             try {
                 val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
@@ -460,14 +535,22 @@ object GeminiPhotoReader {
     private class ApiHttpException(val code: Int, val body: String) :
         IllegalStateException("Gemini API error $code: ${body.take(400)}")
 
-    private fun postJson(urlStr: String, key: String, json: String, readTimeoutMs: Int): String {
+    private fun postJson(urlStr: String, key: String, json: String, readTimeoutMs: Int): String =
+        postJsonWithMeta(urlStr, key, json, readTimeoutMs).first
+
+    private fun postJsonWithMeta(
+        urlStr: String,
+        key: String,
+        json: String,
+        readTimeoutMs: Int
+    ): Pair<String, String> {
         val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 25000
             readTimeout = readTimeoutMs
             doOutput = true
             setRequestProperty("Content-Type", "application/json")
-            setRequestProperty("x-goog-api-key", key)
+            if (key.isNotBlank()) setRequestProperty("x-goog-api-key", key)
         }
         return try {
             conn.outputStream.use { it.write(json.toByteArray(Charsets.UTF_8)) }
@@ -477,7 +560,8 @@ object GeminiPhotoReader {
             if (code !in 200..299) {
                 throw ApiHttpException(code, text)
             }
-            text
+            val modelHeader = conn.getHeaderField("X-Model-Used").orEmpty()
+            text to modelHeader
         } finally {
             conn.disconnect()
         }
@@ -1064,10 +1148,12 @@ object GeminiPhotoReader {
         fields: List<PortalWebField>,
         computedCells: Map<String, String>,
         targetSheet: MprSheet?,
-        apiKey: String
+        apiKey: String,
+        proxyUrl: String = ""
     ): Result<List<PortalFillEntry>> = withContext(Dispatchers.IO) {
+        val cleanProxy = GeminiKeyStore.sanitizeProxyUrl(proxyUrl)
         val key = GeminiKeyStore.sanitizeKey(apiKey)
-        if (key.isEmpty()) return@withContext Result.failure(IllegalStateException("No API key"))
+        if (cleanProxy.isEmpty() && key.isEmpty()) return@withContext Result.failure(IllegalStateException("No API key or Server Proxy"))
         val safeFields = fields.filter { PortalFieldMapper.isSafeField(it) }.take(80)
         if (safeFields.isEmpty()) return@withContext Result.success(emptyList())
 
@@ -1118,7 +1204,7 @@ object GeminiPhotoReader {
                 .put("responseMimeType", "application/json")
                 .put("thinkingConfig", JSONObject().put("thinkingLevel", "LOW"))
             val body = JSONObject().put("contents", contents).put("generationConfig", genConfig)
-            val (rawResp, modelUsed) = postWithFallback(key, body.toString(), timeoutMs = 45000)
+            val (rawResp, modelUsed) = postWithFallback(key, body.toString(), timeoutMs = 45000, proxyUrl = cleanProxy)
             val inner = stripFences(unwrapGeminiResponse(rawResp))
             val arr = JSONObject(inner).optJSONArray("mappings") ?: JSONArray()
             val out = mutableListOf<PortalFillEntry>()

@@ -45,6 +45,8 @@ jobs:
           fi
 
       - name: Build Debug APK
+        env:
+          AI_PROXY_URL: ${{ secrets.AI_PROXY_URL }}
         run: |
           if [ -f ./gradlew ]; then
             chmod +x gradlew

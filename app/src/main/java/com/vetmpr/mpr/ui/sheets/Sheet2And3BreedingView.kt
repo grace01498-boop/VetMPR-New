@@ -41,7 +41,7 @@ fun Sheet2And3BreedingView(
 ) {
     val prefix = if (isSexSorted) "s2" else "s3"
     val sheetTitle = if (isSexSorted) {
-        "प्रपत्र 2: सेक्स सॉर्टेड सीमेन (Sex Sorted AI)"
+        "प्रपत्र 4: सेक्स सॉर्टेड सीमेन (Sex Sorted AI)"
     } else {
         "प्रपत्र 3: कन्वेंशनल सीमेन (Conventional AI)"
     }
