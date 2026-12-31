@@ -1,14 +1,44 @@
-# Vet MPR (2025-26) — NEW app
+# VetMPR v4.2 (2025-26)
 
-Fresh Kotlin + Compose Android app (package `com.vetmpr.mpr`). Installs alongside the old app — no uninstall needed.
+राजस्थान पशुपालन विभाग की मासिक प्रगति रिपोर्ट (**MPR**) के **चारों आधिकारिक प्रपत्र** (उपचार, टीकाकरण, कन्वेंशनल और सेक्स सॉर्टेड) अब सिर्फ़ **फ़ोटो** से भरें — अपने-आप टोटल, मासिक रिकॉर्ड (`रिकॉर्ड` टैब), प्रिंट/PDF और **Dark Olive** प्रीमियम UI के साथ।
 
-- 4 official sheets: Treatment, Sex Sorted AI, Conventional AI, Vaccination (same cell IDs as the old app)
-- Month picker (Jan–Dec), Date picker 1950–2100
-- No Google login, no Firebase, no API key, no internet needed
-- Photo scanner (gallery + camera): on-device OCR (ML Kit) reads the register photo on the phone itself, detects the sheet (Treatment / Sex Sorted / Conventional / Vaccination) and fills the matching sheet — Treatment data → Treatment, Vaccination → Vaccination, etc.
-- Voice input (Hindi): speak the numbers, the app fills the right sheet (local keyword + number parser)
-- Data is saved on the phone automatically — closing the app does not lose it
+> **सीधा APK डाउनलोड (बिना ZIP खोले • 100% Free • No Login)**
 
-Note: on-device OCR reads printed/clear text best. On handwritten Hindi pages, check the filled cells once and edit if a digit looks off — every cell stays editable.
+| डाउनलोड माध्यम | लिंक |
+| --- | --- |
+| **🌐 डाउनलोड वेबसाइट (QR कोड सहित)** | **[grace01498-boop.github.io/VetMPR-New](https://grace01498-boop.github.io/VetMPR-New/)** |
+| **⬇️ सीधा Android APK (`VetMPR-v4.2.apk`, ~60 MB)** | **[Direct APK Download (v4.2)](https://github.com/grace01498-boop/VetMPR-New/releases/download/v4.2/VetMPR-v4.2.apk)** |
+| **📁 Google Drive Mirror (Public Link)** | **[Google Drive से डाउनलोड करें](https://drive.google.com/file/d/1VmhiE3Gx8Cve9ZVyzgG_HEIoYdItUURX/view?usp=drivesdk)** |
+| **📋 सभी रिलीज़ वर्ज़न** | **[GitHub Releases](https://github.com/grace01498-boop/VetMPR-New/releases)** |
 
-Signing: `debug.keystore.base64` at repo root keeps one fixed debug key across builds.
+<p align="center">
+  <img src="./docs/qr.png" alt="VetMPR Download QR Code" width="180" />
+  <br />
+  <sub>फ़ोन कैमरे से स्कैन करके सीधा डाउनलोड पेज खोलें</sub>
+</p>
+
+## मुख्य सुविधाएँ (`v4.2` • `versionCode = 18`)
+
+- **5-टैब लेआउट (आधिकारिक क्रम):**
+  1. **उपचार (Treatment)** — 4 तालिकाएँ (24 आधिकारिक कॉलम + कैंप + आउटब्रेक + मासिक सारांश)
+  2. **टीकाकरण (Vaccination)** — 32 आधिकारिक कॉलम + स्टॉक बैलेंस ऑटो-कैलकुलेशन
+  3. **कन्वेंशनल AI (Conventional)** — ब्रीड-वाइज़ AI, PD, Calving, शुल्क, लाभार्थी व Bharat Pashudhan
+  4. **सेक्स सॉर्टेड AI (Sex Sorted)** — Net Balance, शुल्क व लाभार्थी ऑटो-टोटल
+  5. **रिकॉर्ड (Monthly History Archive)** — हर माह की MPR ऑटो-सेव; तारीख या माह (जैसे `16 June` या `February`) डालकर तुरंत निकालें, खोलें या PDF/प्रिंट करें
+- **Photo-Only Entry + Smart AI:** कैमरा या गैलरी से फ़ोटो अपलोड करके रफ़ डायरी व छपी हुई टेबल भरें (2-Pass टोटल जाँच + Server AI Proxy या ऑफ़लाइन टेबल रीडर)।
+- **Dark Olive Default UI:** डिफ़ॉल्ट रूप से आँखों के लिए सुकूनदायक **Soft Dark Olive** थीम — सेटिंग्स से कभी भी **Olive Light** या **System** चुन सकते हैं।
+- **Visual Design System:** Visual Hierarchy, 8-Point Grid (`8/16/24/32 dp`), Four-Size Typography (`12/14/18/24 sp`), Layered Glassmorphism, Ambient Lighting और लाइव 4-प्रपत्र बार चार्ट।
+- **Print, PDF & Yearly Export:** हस्ताक्षर/मुहर सहित A4 प्रिंट/PDF, वार्षिक Apr–Mar PDF और ऑनलाइन पोर्टल Auto-Fill।
+- **सुरक्षा और डेटा कंट्रोल:** AES-256-GCM एन्क्रिप्शन, वैकल्पिक PBKDF2 PIN लॉक, Clear मेनू (Active Sheet / All Sheets / Full Reset) + 1-Tap Undo।
+
+## फ़ोन में कैसे इंस्टॉल करें (3 आसान कदम)
+
+1. ऊपर **[Direct APK Download (v4.2)](https://github.com/grace01498-boop/VetMPR-New/releases/download/v4.2/VetMPR-v4.2.apk)** या **[डाउनलोड वेबसाइट](https://grace01498-boop.github.io/VetMPR-New/)** से `VetMPR-v4.2.apk` डाउनलोड करें।
+2. APK फ़ाइल पर टैप करें → यदि Android पूछे तो **Settings → Allow from this source** चालू करें।
+3. **Install** दबाएं और ऐप खोलें। पुराने वर्ज़न के ऊपर सीधे अपडेट हो जाता है (आपका सेव डेटा सुरक्षित रहेगा)।
+
+## तकनीकी जानकारी
+
+- **Package:** `com.vetmpr.mpr` • **Min SDK:** Android 7.0 (`minSdk 24`) • **Target SDK:** `36`
+- **Stack:** Kotlin, Jetpack Compose, Material 3, ML Kit OCR, Node.js 20+ AI Proxy ([`server/`](./server))
+- **Signing:** `debug.keystore.base64` at repo root keeps one fixed debug key across builds so updates install cleanly over previous versions.
