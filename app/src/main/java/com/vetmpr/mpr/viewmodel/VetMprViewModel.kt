@@ -13,9 +13,11 @@ import com.vetmpr.mpr.data.AuditLogStore
 import com.vetmpr.mpr.data.FormStore
 import com.vetmpr.mpr.data.GeminiKeyStore
 import com.vetmpr.mpr.data.GeminiPhotoReader
+import com.vetmpr.mpr.data.MprArchiveStore
 import com.vetmpr.mpr.data.OfflineImagePreprocessor
 import com.vetmpr.mpr.data.RegisterAiExtractor
 import com.vetmpr.mpr.domain.MprCalculator
+import com.vetmpr.mpr.domain.MprMonthRecord
 import com.vetmpr.mpr.model.AiExtractionState
 import com.vetmpr.mpr.model.CapturedRegisterPhoto
 import com.vetmpr.mpr.model.MprFieldLabels
@@ -65,6 +67,7 @@ data class VetMprUiState(
     val isTestingKey: Boolean = false,
     val serverProxyUrl: String = "",
     val serverProxyActive: Boolean = false,
+    val archivedRecords: List<MprMonthRecord> = emptyList(),
     val canUndo: Boolean = false,
     val undoLabel: String = ""
 )
@@ -87,6 +90,7 @@ class VetMprViewModel(
             thinkingMode = GeminiKeyStore.loadMode(appContext),
             serverProxyUrl = initialProxy,
             serverProxyActive = initialProxy.isNotEmpty(),
+            archivedRecords = MprArchiveStore.list(appContext),
             sheetFilledCounts = computeSheetCounts(MprCalculator.defaultInitialCells)
         )
     )
@@ -106,11 +110,14 @@ class VetMprViewModel(
                 val c = merged["s1_t1_lbl"].orEmpty().ifBlank { merged["s2_office"].orEmpty() }.ifBlank { merged["s3_office"].orEmpty() }
                 if (c.isNotBlank()) merged["meta_center"] = c
             }
+            // Ensure current loaded month is also indexed in the monthly archive
+            MprArchiveStore.saveCurrentMonth(appContext, merged)
             val computed = MprCalculator.recalculate(merged)
             _uiState.update {
                 it.copy(
                     editableCells = merged,
                     computedCells = computed,
+                    archivedRecords = MprArchiveStore.list(appContext),
                     sheetFilledCounts = computeSheetCounts(merged),
                     kpiSummary = MprCalculator.computeKpiSummary(computed)
                 )
@@ -213,11 +220,13 @@ class VetMprViewModel(
             }
             val computed = MprCalculator.recalculate(merged)
             FormStore.save(appContext, merged)
+            MprArchiveStore.saveCurrentMonth(appContext, merged)
             val updatedAiKeys = if (cleanedValue.isEmpty()) state.aiFilledKeys - cellId else state.aiFilledKeys
             state.copy(
                 editableCells = merged,
                 computedCells = computed,
                 aiFilledKeys = updatedAiKeys,
+                archivedRecords = MprArchiveStore.list(appContext),
                 sheetFilledCounts = computeSheetCounts(merged),
                 kpiSummary = MprCalculator.computeKpiSummary(computed)
             )
@@ -707,6 +716,8 @@ class VetMprViewModel(
 
             val computed = MprCalculator.recalculate(merged)
             FormStore.save(appContext, merged)
+            val savedRec = MprArchiveStore.saveCurrentMonth(appContext, merged)
+            val updatedArchive = MprArchiveStore.list(appContext)
 
             val sheetBreakdown = appliedKeys
                 .mapNotNull { MprFieldLabels.sheetFor(it) }
@@ -722,19 +733,21 @@ class VetMprViewModel(
             }
             val breakdownText = sheetBreakdown.joinToString(", ") { "${it.key.shortTitle} (${it.value})" }
             val modeText = if (pr.mergeMode == MergeMode.ADD) "जोड़कर (+)" else "अपडेट करके"
+            val archNote = savedRec?.let { " • रिकॉर्ड सेव: ${it.label}" }.orEmpty()
 
             state.copy(
                 activeSheet = targetSheet,
                 editableCells = merged,
                 computedCells = computed,
                 aiFilledKeys = state.aiFilledKeys + appliedKeys,
+                archivedRecords = updatedArchive,
                 sheetFilledCounts = computeSheetCounts(merged),
                 kpiSummary = MprCalculator.computeKpiSummary(computed),
                 pendingReview = null,
                 canUndo = true,
                 undoLabel = "पिछला डेटा वापस लाएं (फ़ोटो से पहले वाला)",
                 aiState = AiExtractionState.Success(appliedKeys.size, breakdownText),
-                statusBanner = "✅ ${appliedKeys.size} खाने $modeText भरे गए — $breakdownText। गलत लगा हो तो 'वापस लाएं' या 'साफ़ करें' दबाएं।",
+                statusBanner = "✅ ${appliedKeys.size} खाने $modeText भरे गए — $breakdownText$archNote।",
                 statusIsError = false
             )
         }
@@ -888,8 +901,81 @@ class VetMprViewModel(
     /** Saves current 4-proforma state as a SHA-256 verified monthly archive snapshot. */
     fun saveArchiveSnapshot(customLabel: String): String {
         val snap = ArchiveBackupStore.saveSnapshot(appContext, _uiState.value.editableCells, customLabel)
+        MprArchiveStore.saveCurrentMonth(appContext, _uiState.value.editableCells)
+        _uiState.update { it.copy(archivedRecords = MprArchiveStore.list(appContext)) }
         AuditLogStore.log(appContext, AuditCategory.BACKUP, "Archive snapshot saved", snap.label)
         return snap.label
+    }
+
+    /** Manually saves the active month into the Date/Month searchable archive. */
+    fun saveCurrentMonthToArchive() {
+        val rec = MprArchiveStore.saveCurrentMonth(appContext, _uiState.value.editableCells)
+        val refreshed = MprArchiveStore.list(appContext)
+        _uiState.update {
+            if (rec != null) {
+                it.copy(
+                    archivedRecords = refreshed,
+                    statusBanner = "✅ ${rec.label} का पूरा रिकॉर्ड सेव हो गया — अब आप कभी भी तारीख या माह डालकर निकाल सकते हैं।",
+                    statusIsError = false
+                )
+            } else {
+                it.copy(
+                    archivedRecords = refreshed,
+                    statusBanner = "पहले किसी प्रपत्र में कम-से-कम एक आँकड़ा भरें, तभी माह सेव होगा।",
+                    statusIsError = true
+                )
+            }
+        }
+    }
+
+    /** Loads a saved monthly MPR record back into all 4 proformas (with 1-tap Undo!). */
+    fun loadArchivedMonth(record: MprMonthRecord) {
+        val state = _uiState.value
+        undoSnapshot = Pair(state.editableCells.toMap(), state.aiFilledKeys.toSet())
+        val restored = LinkedHashMap<String, String>(MprCalculator.defaultInitialCells)
+        restored.putAll(record.cells)
+        // Ensure synced meta header stays consistent on restore
+        if (restored["meta_month"].isNullOrBlank()) restored["meta_month"] = record.month
+        if (restored["meta_center"].isNullOrBlank()) {
+            val c = restored["s1_t1_lbl"].orEmpty().ifBlank { restored["s3_office"].orEmpty() }.ifBlank { restored["s2_office"].orEmpty() }
+            if (c.isNotBlank()) restored["meta_center"] = c
+        }
+        if (restored["meta_district"].isNullOrBlank()) {
+            val d = restored["s4_dist"].orEmpty().ifBlank { restored["s3_district"].orEmpty() }.ifBlank { restored["s2_district"].orEmpty() }
+            if (d.isNotBlank()) restored["meta_district"] = d
+        }
+        FormStore.save(appContext, restored)
+        val computed = MprCalculator.recalculate(restored)
+        _uiState.update {
+            it.copy(
+                activeSheet = MprSheet.TREATMENT,
+                editableCells = restored,
+                computedCells = computed,
+                aiFilledKeys = emptySet(),
+                sheetFilledCounts = computeSheetCounts(restored),
+                kpiSummary = MprCalculator.computeKpiSummary(computed),
+                canUndo = true,
+                undoLabel = "पिछले माह पर वापस लाएं",
+                statusBanner = "✅ ${record.label} की पूरी MPR चारों प्रपत्रों में खुल गई!",
+                statusIsError = false
+            )
+        }
+        AuditLogStore.log(appContext, AuditCategory.BACKUP, "Loaded saved MPR month", record.label)
+    }
+
+    fun deleteArchivedMonth(id: String) {
+        MprArchiveStore.delete(appContext, id)
+        _uiState.update {
+            it.copy(
+                archivedRecords = MprArchiveStore.list(appContext),
+                statusBanner = "🗑 चयनित मासिक रिकॉर्ड हटा दिया गया।",
+                statusIsError = false
+            )
+        }
+    }
+
+    fun refreshArchive() {
+        _uiState.update { it.copy(archivedRecords = MprArchiveStore.list(appContext)) }
     }
 
     /** Restores a previously archived month snapshot into the active workspace (with Undo!). */

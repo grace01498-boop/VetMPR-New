@@ -137,3 +137,92 @@ object MprYearly {
         return out
     }
 }
+
+/**
+ * Pure date / month / financial-year lookup for the Saved MPR Records tab.
+ * Supports picking e.g. "June" + "16/06/2026" or just "February" to pull up
+ * that exact month's saved 4-proforma MPR report immediately.
+ */
+object MprArchiveLookup {
+
+    private val hindiMonthMap = mapOf(
+        "जनवरी" to "January", "फरवरी" to "February", "फ़रवरी" to "February",
+        "मार्च" to "March", "अप्रैल" to "April", "मई" to "May",
+        "जून" to "June", "जुलाई" to "July", "अगस्त" to "August",
+        "सितंबर" to "September", "सितम्बर" to "September",
+        "अक्टूबर" to "October", "अक्तूबर" to "October",
+        "नवंबर" to "November", "नवम्बर" to "November",
+        "दिसंबर" to "December", "दिसम्बर" to "December"
+    )
+
+    fun normalizeDate(raw: String): String {
+        val ascii = MprCalculator.normalizeDigits(raw.trim())
+        val m = Regex("""(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{2,4})""").find(ascii) ?: return ""
+        val d = m.groupValues[1].toIntOrNull() ?: return ""
+        val mo = m.groupValues[2].toIntOrNull() ?: return ""
+        var y = m.groupValues[3].toIntOrNull() ?: return ""
+        if (y < 100) y += 2000
+        if (d !in 1..31 || mo !in 1..12 || y !in 1950..2100) return ""
+        return "${d.toString().padStart(2, '0')}/${mo.toString().padStart(2, '0')}/$y"
+    }
+
+    fun normalizeMonth(raw: String): String {
+        val clean = raw.trim()
+        if (clean.isEmpty()) return ""
+        hindiMonthMap[clean]?.let { return it }
+        val idx = MprYearly.monthIndexOf(clean)
+        if (idx >= 0) return MprYearly.monthNames[idx]
+        return MprYearly.monthNames.firstOrNull { it.startsWith(clean, ignoreCase = true) }.orEmpty()
+    }
+
+    fun monthFromDate(dateStr: String): String {
+        val norm = normalizeDate(dateStr)
+        if (norm.isEmpty()) return ""
+        val mo = norm.split("/").getOrNull(1)?.toIntOrNull() ?: return ""
+        return MprYearly.monthNames.getOrNull(mo - 1).orEmpty()
+    }
+
+    fun filter(
+        records: List<MprMonthRecord>,
+        monthFilter: String = "",
+        dateFilter: String = "",
+        fyFilter: String = ""
+    ): List<MprMonthRecord> {
+        val normMonth = normalizeMonth(monthFilter)
+        val normDate = normalizeDate(dateFilter)
+        val normFy = fyFilter.trim()
+        val inferredMonth = if (normMonth.isEmpty() && normDate.isNotEmpty()) monthFromDate(normDate) else ""
+        val targetMonth = normMonth.ifEmpty { inferredMonth }
+
+        return records.filter { rec ->
+            if (normFy.isNotEmpty() && !rec.financialYear.equals(normFy, ignoreCase = true)) {
+                return@filter false
+            }
+            if (targetMonth.isNotEmpty() && !rec.month.equals(targetMonth, ignoreCase = true)) {
+                return@filter false
+            }
+            if (normDate.isNotEmpty()) {
+                val recDate = normalizeDate(rec.cells["meta_date"].orEmpty().ifBlank { rec.cells["s1_date"].orEmpty() })
+                if (recDate.isNotEmpty() && recDate != normDate) {
+                    // If user picked e.g. 16/06/2026 and June record has a different day, still keep month match
+                    // only when monthFilter is explicitly matching; exact date gets ranked first below!
+                    val recMonth = rec.month
+                    if (!recMonth.equals(monthFromDate(normDate), ignoreCase = true)) {
+                        return@filter false
+                    }
+                }
+            }
+            true
+        }.sortedWith(
+            compareByDescending<MprMonthRecord> { rec ->
+                if (normDate.isEmpty()) false
+                else {
+                    val recDate = normalizeDate(rec.cells["meta_date"].orEmpty().ifBlank { rec.cells["s1_date"].orEmpty() })
+                    recDate == normDate
+                }
+            }.thenByDescending { it.financialYear }
+                .thenByDescending { it.fyOrder }
+        )
+    }
+}
+

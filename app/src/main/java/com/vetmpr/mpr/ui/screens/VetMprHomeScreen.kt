@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Biotech
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CurrencyRupee
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Download
@@ -102,11 +103,13 @@ fun VetMprHomeScreen(
     var showClearDialog by rememberSaveable { mutableStateOf(false) }
     var showControlCenter by rememberSaveable { mutableStateOf(false) }
     var showPortalHub by rememberSaveable { mutableStateOf(false) }
+    var showArchiveTab by rememberSaveable { mutableStateOf(false) }
     val isOnline = remember(state.aiState, showControlCenter, showPortalHub) { NetworkMonitor.isOnline(ctx) }
 
     val printAll: () -> Unit = {
         try {
             MprArchiveStore.saveCurrentMonth(ctx, state.editableCells)
+            viewModel.refreshArchive()
             MprPdfExporter.printPdf(ctx, state.computedCells, null)
         } catch (e: Exception) {
             viewModel.setStatusMessage("Print error: ${e.message}", isError = true)
@@ -116,6 +119,7 @@ fun VetMprHomeScreen(
     val downloadAll: () -> Unit = {
         try {
             val savedRec = MprArchiveStore.saveCurrentMonth(ctx, state.editableCells)
+            viewModel.refreshArchive()
             val savedName = MprPdfExporter.saveToDownloads(ctx, state.computedCells, null)
             val archNote = savedRec?.let { " • मासिक रिकॉर्ड सेव (${it.label})" }.orEmpty()
             viewModel.setStatusMessage("✅ PDF डाउनलोड हो गई (Downloads folder): $savedName$archNote", isError = false)
@@ -128,6 +132,7 @@ fun VetMprHomeScreen(
         try {
             // Ensure current month is included before generating yearly cumulative report
             MprArchiveStore.saveCurrentMonth(ctx, state.editableCells)
+            viewModel.refreshArchive()
             val records = MprArchiveStore.list(ctx)
             if (records.isEmpty()) {
                 viewModel.setStatusMessage("वार्षिक PDF के लिए पहले किसी महीने का डेटा भरकर सेव करें।", isError = true)
@@ -152,6 +157,7 @@ fun VetMprHomeScreen(
     val shareAll: () -> Unit = {
         try {
             MprArchiveStore.saveCurrentMonth(ctx, state.editableCells)
+            viewModel.refreshArchive()
             val file = MprPdfExporter.exportAll(ctx, state.computedCells)
             val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)
             val intent = Intent(Intent.ACTION_SEND).apply {
@@ -187,8 +193,17 @@ fun VetMprHomeScreen(
         bottomBar = {
             ProfessionalBottomNav(
                 activeSheet = state.activeSheet,
+                isArchiveSelected = showArchiveTab,
                 filledCounts = state.sheetFilledCounts,
-                onSelect = { viewModel.selectSheet(it) }
+                archiveCount = state.archivedRecords.size,
+                onSelect = { sheet ->
+                    showArchiveTab = false
+                    viewModel.selectSheet(sheet)
+                },
+                onSelectArchive = {
+                    viewModel.refreshArchive()
+                    showArchiveTab = true
+                }
             )
         }
     ) { padding ->
@@ -200,6 +215,39 @@ fun VetMprHomeScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Spacer(modifier = Modifier.height(2.dp))
+
+            if (showArchiveTab) {
+                SavedMprArchiveView(
+                    records = state.archivedRecords,
+                    onSaveCurrentMonth = { viewModel.saveCurrentMonthToArchive() },
+                    onLoadRecord = { rec ->
+                        viewModel.loadArchivedMonth(rec)
+                        showArchiveTab = false
+                    },
+                    onPrintRecord = { rec ->
+                        try {
+                            val computed = com.vetmpr.mpr.domain.MprCalculator.recalculate(rec.cells)
+                            MprPdfExporter.printPdf(ctx, computed, null)
+                        } catch (e: Exception) {
+                            viewModel.setStatusMessage("Print error: ${e.message}", isError = true)
+                        }
+                    },
+                    onDownloadRecordPdf = { rec ->
+                        try {
+                            val computed = com.vetmpr.mpr.domain.MprCalculator.recalculate(rec.cells)
+                            val savedName = MprPdfExporter.saveToDownloads(ctx, computed, null)
+                            viewModel.setStatusMessage("✅ ${rec.label} PDF सेव: $savedName", isError = false)
+                        } catch (e: Exception) {
+                            viewModel.setStatusMessage("Download error: ${e.message}", isError = true)
+                        }
+                    },
+                    onDownloadYearlyPdf = downloadYearly,
+                    onDeleteRecord = { id -> viewModel.deleteArchivedMonth(id) },
+                    modifier = Modifier.padding(horizontal = 14.dp)
+                )
+                Spacer(modifier = Modifier.height(28.dp))
+                return@Column
+            }
 
             // 1) Shared Centre / Institution Profile (applies to ALL 4 proformas & PDF print header)
             CentreDetailsCard(
@@ -649,111 +697,131 @@ private fun BrandTopBar(
     onClearClick: () -> Unit
 ) {
     Surface(
-        color = MaterialTheme.colorScheme.primary,
-        contentColor = MaterialTheme.colorScheme.onPrimary,
-        shadowElevation = 3.dp
+        color = Color.Transparent,
+        contentColor = Color.White,
+        shadowElevation = 6.dp
     ) {
-        Row(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .background(
+                    brush = androidx.compose.ui.graphics.Brush.linearGradient(
+                        colors = listOf(
+                            com.vetmpr.mpr.ui.theme.BrandGradientStart,
+                            com.vetmpr.mpr.ui.theme.BrandGradientMid,
+                            com.vetmpr.mpr.ui.theme.BrandGradientEnd
+                        )
+                    )
+                )
         ) {
             Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.weight(1f)
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = Color.White.copy(alpha = 0.16f),
-                    contentColor = Color.White,
-                    modifier = Modifier.size(38.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(11.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Default.MedicalServices,
-                            contentDescription = "Vet MPR Logo",
-                            modifier = Modifier.size(21.dp)
-                        )
-                    }
-                }
-                Column {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    Surface(
+                        shape = RoundedCornerShape(13.dp),
+                        color = Color.White.copy(alpha = 0.2f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.32f)),
+                        contentColor = Color.White,
+                        modifier = Modifier.size(42.dp)
                     ) {
-                        Text(
-                            text = "Vet MPR",
-                            style = MaterialTheme.typography.titleLarge.copy(
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = (-0.2).sp
-                            ),
-                            color = Color.White
-                        )
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = Color.White.copy(alpha = 0.18f)
-                        ) {
-                            Text(
-                                text = "2025-26",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = Color.White,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.MedicalServices,
+                                contentDescription = "Vet MPR Logo",
+                                modifier = Modifier.size(23.dp)
                             )
                         }
                     }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(if (isOnline) Color(0xFF4ADE80) else Color(0xFFFBBF24))
-                        )
-                        Text(
-                            text = when {
-                                !isOnline -> "Offline Mode • Auto-Save Ready"
-                                serverProxyActive -> "Online • Server AI (No Key Needed)"
-                                geminiActive -> "Online • Cloud + Offline AI"
-                                else -> "Online • Offline AI Ready"
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.88f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                    Column {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "Vet MPR",
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    fontWeight = FontWeight.ExtraBold,
+                                    letterSpacing = (-0.2).sp
+                                ),
+                                color = Color.White
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(20.dp),
+                                color = Color.White.copy(alpha = 0.22f),
+                                border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.3f))
+                            ) {
+                                Text(
+                                    text = "2025-26",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(1.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isOnline) Color(0xFF4ADE80) else Color(0xFFFBBF24))
+                            )
+                            Text(
+                                text = when {
+                                    !isOnline -> "Offline Mode • Auto-Save Ready"
+                                    serverProxyActive -> "Online • Server AI (No Key Needed)"
+                                    geminiActive -> "Online • Cloud + Offline AI"
+                                    else -> "Online • Offline AI Ready"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.92f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
-                    onClick = onControlCenterClick,
-                    modifier = Modifier.testTag("control_center_button")
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.VerifiedUser,
-                        contentDescription = "Analytics, Search, Backup & Security",
-                        tint = Color.White
-                    )
-                }
-                IconButton(onClick = onPrintClick) {
-                    Icon(
-                        imageVector = Icons.Default.Print,
-                        contentDescription = "Print all 4 proformas",
-                        tint = Color.White
-                    )
-                }
-                IconButton(onClick = onClearClick) {
-                    Icon(
-                        imageVector = Icons.Default.DeleteSweep,
-                        contentDescription = "Clear monthly data",
-                        tint = Color.White.copy(alpha = 0.9f)
-                    )
+                    IconButton(
+                        onClick = onControlCenterClick,
+                        modifier = Modifier.testTag("control_center_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.VerifiedUser,
+                            contentDescription = "Analytics, Search, Backup & Security",
+                            tint = Color.White
+                        )
+                    }
+                    IconButton(onClick = onPrintClick) {
+                        Icon(
+                            imageVector = Icons.Default.Print,
+                            contentDescription = "Print all 4 proformas",
+                            tint = Color.White
+                        )
+                    }
+                    IconButton(onClick = onClearClick) {
+                        Icon(
+                            imageVector = Icons.Default.DeleteSweep,
+                            contentDescription = "Clear monthly data",
+                            tint = Color.White.copy(alpha = 0.92f)
+                        )
+                    }
                 }
             }
         }
@@ -769,43 +837,55 @@ private fun ExecutiveKpiCard(
     containerColor: Color
 ) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        shadowElevation = 1.dp
+        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.2f)),
+        shadowElevation = 3.dp
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(9.dp)
+            modifier = Modifier.padding(end = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = containerColor,
-                contentColor = accentColor,
-                modifier = Modifier.size(32.dp)
+            Box(
+                modifier = Modifier
+                    .width(4.dp)
+                    .height(54.dp)
+                    .background(accentColor)
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Row(
+                modifier = Modifier.padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(9.dp)
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = label,
-                        modifier = Modifier.size(17.dp)
+                Surface(
+                    shape = RoundedCornerShape(11.dp),
+                    color = containerColor,
+                    contentColor = accentColor,
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = label,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+                Column {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = value,
+                        style = TabularTotalTextStyle.copy(fontSize = 16.5.sp, fontWeight = FontWeight.ExtraBold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1
                     )
                 }
-            }
-            Column {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1
-                )
-                Text(
-                    text = value,
-                    style = TabularTotalTextStyle.copy(fontSize = 15.sp),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1
-                )
             }
         }
     }
@@ -824,10 +904,10 @@ private fun PrintExportBar(
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(
             modifier = Modifier
@@ -944,21 +1024,24 @@ private fun PrintExportBar(
 @Composable
 private fun ProfessionalBottomNav(
     activeSheet: MprSheet,
+    isArchiveSelected: Boolean = false,
     filledCounts: Map<MprSheet, Int>,
-    onSelect: (MprSheet) -> Unit
+    archiveCount: Int = 0,
+    onSelect: (MprSheet) -> Unit,
+    onSelectArchive: () -> Unit = {}
 ) {
     val tabs = listOf(
-        SheetTab(MprSheet.TREATMENT, "1. उपचार", Icons.Default.MedicalServices),
-        SheetTab(MprSheet.VACCINATION, "2. टीकाकरण", Icons.Default.Vaccines),
-        SheetTab(MprSheet.CONVENTIONAL, "3. कन्वेंशन", Icons.Default.Pets),
-        SheetTab(MprSheet.SEX_SORTED, "4. सेक्स सॉर्ट", Icons.Default.Biotech)
+        SheetTab(MprSheet.TREATMENT, "उपचार", Icons.Default.MedicalServices),
+        SheetTab(MprSheet.VACCINATION, "टीकाकरण", Icons.Default.Vaccines),
+        SheetTab(MprSheet.CONVENTIONAL, "कन्वेंशन", Icons.Default.Pets),
+        SheetTab(MprSheet.SEX_SORTED, "सेक्स सॉर्ट", Icons.Default.Biotech)
     )
     NavigationBar(
         containerColor = MaterialTheme.colorScheme.surface,
-        tonalElevation = 6.dp
+        tonalElevation = 8.dp
     ) {
         tabs.forEach { tab ->
-            val selected = tab.sheet == activeSheet
+            val selected = !isArchiveSelected && tab.sheet == activeSheet
             val count = filledCounts[tab.sheet] ?: 0
             NavigationBarItem(
                 selected = selected,
@@ -989,6 +1072,7 @@ private fun ProfessionalBottomNav(
                     Text(
                         text = tab.navLabel,
                         style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.5.sp,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                         ),
                         maxLines = 1,
@@ -1004,5 +1088,50 @@ private fun ProfessionalBottomNav(
                 )
             )
         }
+        // 5th Tab: Saved Monthly MPR Archive (Date / Month Lookup!)
+        NavigationBarItem(
+            selected = isArchiveSelected,
+            onClick = onSelectArchive,
+            modifier = Modifier.testTag("archive_tab"),
+            icon = {
+                if (archiveCount > 0) {
+                    BadgedBox(
+                        badge = {
+                            Badge(
+                                containerColor = if (isArchiveSelected) {
+                                    MaterialTheme.colorScheme.tertiary
+                                } else {
+                                    MaterialTheme.colorScheme.primary
+                                }
+                            ) {
+                                Text(if (archiveCount > 99) "99+" else archiveCount.toString())
+                            }
+                        }
+                    ) {
+                        Icon(imageVector = Icons.Default.CalendarMonth, contentDescription = "रिकॉर्ड")
+                    }
+                } else {
+                    Icon(imageVector = Icons.Default.CalendarMonth, contentDescription = "रिकॉर्ड")
+                }
+            },
+            label = {
+                Text(
+                    text = "रिकॉर्ड",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 10.5.sp,
+                        fontWeight = if (isArchiveSelected) FontWeight.Bold else FontWeight.Medium
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            },
+            colors = NavigationBarItemDefaults.colors(
+                selectedIconColor = MaterialTheme.colorScheme.primary,
+                selectedTextColor = MaterialTheme.colorScheme.primary,
+                indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        )
     }
 }

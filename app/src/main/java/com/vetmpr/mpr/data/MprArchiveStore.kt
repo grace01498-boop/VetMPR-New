@@ -55,20 +55,25 @@ object MprArchiveStore {
      * calendar month. Returns the saved record, or null if there is no data.
      */
     fun saveCurrentMonth(context: Context, cells: Map<String, String>): MprMonthRecord? {
-        val editable = cells.filterKeys { MprFieldLabels.isValidEditableCellId(it) }
+        val metaKeys = setOf("meta_center", "meta_district", "meta_block", "meta_month", "meta_date")
+        val editable = cells.filterKeys { MprFieldLabels.isValidEditableCellId(it) || it in metaKeys }
             .filterValues { it.isNotBlank() }
         val dataCells = editable.keys.count {
-            !MprFieldLabels.isMonthField(it) && !MprFieldLabels.isDateField(it) && it != "s4_dist"
+            it !in metaKeys &&
+                !MprFieldLabels.isMonthField(it) &&
+                !MprFieldLabels.isDateField(it) &&
+                it != "s4_dist"
         }
         if (dataCells == 0) return null
 
         val now = Calendar.getInstance()
-        var monthIndex = listOf("s1_month", "s2_month", "s3_month", "s4_month")
+        var monthIndex = listOf("meta_month", "s1_month", "s2_month", "s3_month", "s4_month")
             .firstNotNullOfOrNull { id -> editable[id]?.let { MprYearly.monthIndexOf(it).takeIf { i -> i >= 0 } } }
         var calendarYear = now.get(Calendar.YEAR)
         // Date field dd/MM/yyyy pins both month and year when present.
-        editable["s1_date"]?.let { d ->
-            val parts = d.split("/", "-", ".")
+        val dateCandidate = editable["meta_date"].orEmpty().ifBlank { editable["s1_date"].orEmpty() }
+        if (dateCandidate.isNotBlank()) {
+            val parts = dateCandidate.split("/", "-", ".")
             if (parts.size == 3) {
                 val mo = parts[1].toIntOrNull()
                 val yr = parts[2].toIntOrNull()
@@ -114,7 +119,7 @@ object MprArchiveStore {
                         .put("cells", cellsObj)
                 )
             }
-            prefs(context).edit().putString(KEY, arr.toString()).apply()
+            prefs(context).edit().putString(KEY, arr.toString()).commit()
         } catch (_: Exception) {
             // Archive is best-effort; the form itself is already saved by FormStore.
         }
