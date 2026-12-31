@@ -15,8 +15,8 @@ object ThemePrefs {
     fun load(context: Context): ThemeMode {
         val raw = context.applicationContext
             .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY_MODE, ThemeMode.SYSTEM.name)
-        return ThemeMode.entries.firstOrNull { it.name == raw } ?: ThemeMode.SYSTEM
+            .getString(KEY_MODE, ThemeMode.DARK.name)
+        return ThemeMode.entries.firstOrNull { it.name == raw } ?: ThemeMode.DARK
     }
 
     fun save(context: Context, mode: ThemeMode) {

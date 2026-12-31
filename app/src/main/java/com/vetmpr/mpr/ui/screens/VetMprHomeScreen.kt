@@ -105,7 +105,7 @@ private data class SheetTab(val sheet: MprSheet, val navLabel: String, val icon:
 @Composable
 fun VetMprHomeScreen(
     viewModel: VetMprViewModel,
-    themeMode: ThemeMode = ThemeMode.SYSTEM,
+    themeMode: ThemeMode = ThemeMode.DARK,
     onThemeModeChange: (ThemeMode) -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -789,7 +789,7 @@ private fun BrandTopBar(
                                 border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.32f))
                             ) {
                                 Text(
-                                    text = "v4.1",
+                                    text = "v4.2",
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                     color = Color.White,
                                     modifier = Modifier.padding(horizontal = Grid.Unit, vertical = 2.dp)
