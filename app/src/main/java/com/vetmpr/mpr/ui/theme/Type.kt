@@ -21,92 +21,106 @@ val JetBrainsMonoFontFamily = FontFamily(
     Font(R.font.jetbrains_mono, FontWeight.Bold)
 )
 
+/**
+ * Strict Four-Size Typography System (Small 12sp / Medium 14sp / Large 18sp / Extra Large 24sp)
+ * mapped cleanly across Material 3 typography slots for 100% consistency on every screen.
+ */
 val VetMprTypography = Typography(
+    // Extra Large (24.sp) — Main titles & hero statistics
     displaySmall = TextStyle(
         fontFamily = PlusJakartaSansFontFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 28.sp,
-        lineHeight = 34.sp,
-        letterSpacing = (-0.5).sp
+        fontSize = TypeScale.ExtraLarge,
+        lineHeight = 32.sp,
+        letterSpacing = (-0.4).sp
     ),
     headlineMedium = TextStyle(
         fontFamily = PlusJakartaSansFontFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 22.sp,
-        lineHeight = 28.sp
+        fontSize = TypeScale.ExtraLarge,
+        lineHeight = 32.sp,
+        letterSpacing = (-0.3).sp
     ),
+    // Large (18.sp) — Section headings & important values
     headlineSmall = TextStyle(
         fontFamily = PlusJakartaSansFontFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 18.sp,
-        lineHeight = 24.sp
+        fontSize = TypeScale.Large,
+        lineHeight = 24.sp,
+        letterSpacing = (-0.2).sp
     ),
     titleLarge = TextStyle(
         fontFamily = PlusJakartaSansFontFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 17.sp,
-        lineHeight = 22.sp
+        fontSize = TypeScale.Large,
+        lineHeight = 24.sp,
+        letterSpacing = (-0.2).sp
     ),
+    // Medium (14.sp) — Body text, buttons, card subtitles & descriptions
     titleMedium = TextStyle(
         fontFamily = PlusJakartaSansFontFamily,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 15.sp,
+        fontSize = TypeScale.Medium,
         lineHeight = 20.sp
     ),
     titleSmall = TextStyle(
         fontFamily = PlusJakartaSansFontFamily,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 13.sp,
-        lineHeight = 18.sp
+        fontSize = TypeScale.Medium,
+        lineHeight = 20.sp
     ),
     bodyLarge = TextStyle(
         fontFamily = PlusJakartaSansFontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 15.sp,
-        lineHeight = 22.sp
+        fontSize = TypeScale.Medium,
+        lineHeight = 20.sp
     ),
     bodyMedium = TextStyle(
         fontFamily = PlusJakartaSansFontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 13.sp,
-        lineHeight = 18.sp
-    ),
-    bodySmall = TextStyle(
-        fontFamily = PlusJakartaSansFontFamily,
-        fontWeight = FontWeight.Normal,
-        fontSize = 11.5.sp,
-        lineHeight = 16.sp
+        fontSize = TypeScale.Medium,
+        lineHeight = 20.sp
     ),
     labelLarge = TextStyle(
         fontFamily = PlusJakartaSansFontFamily,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 13.sp,
+        fontSize = TypeScale.Medium,
         lineHeight = 18.sp
+    ),
+    // Small (12.sp) — Secondary labels, badges & supporting metadata
+    bodySmall = TextStyle(
+        fontFamily = PlusJakartaSansFontFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = TypeScale.Small,
+        lineHeight = 16.sp
     ),
     labelMedium = TextStyle(
         fontFamily = PlusJakartaSansFontFamily,
-        fontWeight = FontWeight.Medium,
-        fontSize = 11.5.sp,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = TypeScale.Small,
         lineHeight = 16.sp
     ),
     labelSmall = TextStyle(
         fontFamily = PlusJakartaSansFontFamily,
         fontWeight = FontWeight.Medium,
-        fontSize = 10.sp,
-        lineHeight = 14.sp
+        fontSize = TypeScale.Small,
+        lineHeight = 16.sp,
+        letterSpacing = 0.1.sp
     )
 )
 
 val TabularCellTextStyle = TextStyle(
     fontFamily = JetBrainsMonoFontFamily,
     fontWeight = FontWeight.Medium,
-    fontSize = 13.sp,
-    lineHeight = 16.sp
+    fontSize = TypeScale.Small,
+    lineHeight = 16.sp,
+    fontFeatureSettings = "tnum"
 )
 
 val TabularTotalTextStyle = TextStyle(
     fontFamily = JetBrainsMonoFontFamily,
     fontWeight = FontWeight.Bold,
-    fontSize = 13.sp,
-    lineHeight = 16.sp
+    fontSize = TypeScale.Small,
+    lineHeight = 16.sp,
+    fontFeatureSettings = "tnum"
 )

@@ -35,6 +35,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.vetmpr.mpr.ui.theme.Grid
+import com.vetmpr.mpr.ui.theme.LocalIsDarkTheme
+import com.vetmpr.mpr.ui.theme.Radii
 
 /**
  * Shared Centre / Institution Profile card whose values automatically populate
@@ -55,6 +58,7 @@ fun CentreDetailsCard(
     modifier: Modifier = Modifier
 ) {
     var expanded by rememberSaveable { mutableStateOf(centerName.isBlank()) }
+    val dark = LocalIsDarkTheme.current
 
     val summaryText = buildString {
         if (centerName.isNotBlank()) append(centerName) else append("केंद्र का नाम भरें")
@@ -72,26 +76,32 @@ fun CentreDetailsCard(
 
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        shape = Radii.MediumShape,
+        colors = CardDefaults.cardColors(
+            containerColor = if (dark) {
+                MaterialTheme.colorScheme.surface.copy(alpha = 0.84f)
+            } else {
+                androidx.compose.ui.graphics.Color.White.copy(alpha = 0.90f)
+            }
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = if (dark) 0.30f else 0.16f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { expanded = !expanded }
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .padding(Grid.Base),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(Grid.Unit)
             ) {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = Radii.SmallShape,
                     color = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                     shadowElevation = 2.dp,
-                    modifier = Modifier.size(38.dp)
+                    modifier = Modifier.size(40.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
@@ -128,8 +138,8 @@ fun CentreDetailsCard(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .padding(start = Grid.Base, end = Grid.Base, bottom = Grid.Base),
+                    verticalArrangement = Arrangement.spacedBy(Grid.Unit)
                 ) {
                     Text(
                         text = "यहाँ भरा गया केंद्र विवरण चारों प्रपत्रों और प्रिंट/PDF के ऊपर अपने-आप लगेगा।",

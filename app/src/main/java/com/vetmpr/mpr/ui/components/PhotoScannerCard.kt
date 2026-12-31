@@ -84,6 +84,9 @@ import com.vetmpr.mpr.data.AiThinkingMode
 import com.vetmpr.mpr.model.AiExtractionState
 import com.vetmpr.mpr.model.CapturedRegisterPhoto
 import com.vetmpr.mpr.model.MprSheet
+import com.vetmpr.mpr.ui.theme.Grid
+import com.vetmpr.mpr.ui.theme.LocalIsDarkTheme
+import com.vetmpr.mpr.ui.theme.Radii
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -122,6 +125,7 @@ fun PhotoScannerCard(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val dark = LocalIsDarkTheme.current
     var zoomedPhoto by remember { mutableStateOf<CapturedRegisterPhoto?>(null) }
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
     var showAiSettings by remember { mutableStateOf(false) }
@@ -168,19 +172,30 @@ fun PhotoScannerCard(
     }
 
     val isExtracting = aiState is AiExtractionState.Extracting
+    val glowBorderColor = if (photos.isNotEmpty() || isExtracting) {
+        MaterialTheme.colorScheme.tertiary.copy(alpha = if (dark) 0.72f else 0.58f)
+    } else {
+        MaterialTheme.colorScheme.tertiary.copy(alpha = if (dark) 0.34f else 0.24f)
+    }
 
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.28f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+        shape = Radii.MediumShape,
+        colors = CardDefaults.cardColors(
+            containerColor = if (dark) {
+                MaterialTheme.colorScheme.surface.copy(alpha = 0.84f)
+            } else {
+                Color.White.copy(alpha = 0.92f)
+            }
+        ),
+        border = BorderStroke(if (photos.isNotEmpty() || isExtracting) 1.5.dp else 1.dp, glowBorderColor),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (photos.isNotEmpty()) 6.dp else 3.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(Grid.Base),
+            verticalArrangement = Arrangement.spacedBy(Grid.Unit)
         ) {
             // Header row with AI engine badge + Settings toggle
             Row(
@@ -190,13 +205,13 @@ fun PhotoScannerCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(Grid.Unit),
                     modifier = Modifier.weight(1f)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(11.dp))
+                            .size(40.dp)
+                            .clip(Radii.SmallShape)
                             .background(
                                 androidx.compose.ui.graphics.Brush.linearGradient(
                                     colors = listOf(

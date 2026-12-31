@@ -56,9 +56,12 @@ import com.vetmpr.mpr.domain.MprArchiveLookup
 import com.vetmpr.mpr.domain.MprCalculator
 import com.vetmpr.mpr.domain.MprMonthRecord
 import com.vetmpr.mpr.ui.components.DatePickerField
+import com.vetmpr.mpr.ui.components.GlassCard
 import com.vetmpr.mpr.ui.components.MonthPickerField
 import com.vetmpr.mpr.ui.theme.BrandGradientEnd
 import com.vetmpr.mpr.ui.theme.BrandGradientStart
+import com.vetmpr.mpr.ui.theme.Grid
+import com.vetmpr.mpr.ui.theme.Radii
 import com.vetmpr.mpr.ui.theme.TabularTotalTextStyle
 
 /**
@@ -100,30 +103,27 @@ fun SavedMprArchiveView(
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(Grid.Base)
     ) {
-        // 1) Attractive Hero Card with Date & Month Finder
-        Card(
-            shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)),
-            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
-            modifier = Modifier.fillMaxWidth()
+        // 1) Attractive Hero Glass Card with Date & Month Finder
+        GlassCard(
+            cornerRadius = Radii.Medium,
+            glowAccent = BrandGradientStart,
+            contentPadding = Grid.Base,
+            elevation = 3.dp
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(Grid.Unit)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(Grid.Unit)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .size(40.dp)
+                            .clip(Radii.SmallShape)
                             .background(Brush.linearGradient(listOf(BrandGradientStart, BrandGradientEnd))),
                         contentAlignment = Alignment.Center
                     ) {
@@ -131,7 +131,7 @@ fun SavedMprArchiveView(
                             imageVector = Icons.Default.CalendarMonth,
                             contentDescription = "Saved MPR Archive",
                             tint = Color.White,
-                            modifier = Modifier.size(21.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
@@ -151,7 +151,7 @@ fun SavedMprArchiveView(
                 // Month & Date Picker Row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(Grid.Unit)
                 ) {
                     MonthPickerField(
                         label = "माह चुनें (June / Feb...)",
@@ -258,24 +258,21 @@ fun SavedMprArchiveView(
 
         // 2) Saved Records List or Empty State
         if (filtered.isEmpty()) {
-            Card(
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.fillMaxWidth()
+            GlassCard(
+                cornerRadius = Radii.Medium,
+                contentPadding = Grid.Wide,
+                elevation = 2.dp
             ) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(24.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(Grid.Unit)
                 ) {
                     Icon(
                         imageVector = Icons.Default.CalendarMonth,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
-                        modifier = Modifier.size(44.dp)
+                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                        modifier = Modifier.size(48.dp)
                     )
                     Text(
                         text = if (records.isEmpty()) {
@@ -313,7 +310,7 @@ fun SavedMprArchiveView(
     pendingDelete?.let { target ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
-            shape = RoundedCornerShape(20.dp),
+            shape = Radii.LargeShape,
             title = { Text("${target.label} हटाएं?") },
             text = {
                 Text("यह सेव किया हुआ मासिक रिकॉर्ड (${target.label}) आर्काइव से हट जाएगा।")
@@ -346,18 +343,15 @@ private fun ArchivedMonthCard(
         .ifBlank { record.cells["s3_office"].orEmpty() }
     val dateStr = record.cells["meta_date"].orEmpty().ifBlank { record.cells["s1_date"].orEmpty() }
 
-    Card(
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        modifier = Modifier.fillMaxWidth()
+    GlassCard(
+        cornerRadius = Radii.Medium,
+        glowAccent = MaterialTheme.colorScheme.primary,
+        contentPadding = Grid.Base,
+        elevation = 2.dp
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(Grid.Unit)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -366,18 +360,18 @@ private fun ArchivedMonthCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(Grid.Unit),
                     modifier = Modifier.weight(1f)
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = Radii.SmallShape,
                         color = MaterialTheme.colorScheme.primaryContainer,
                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                     ) {
                         Text(
                             text = record.label,
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                            modifier = Modifier.padding(horizontal = Grid.Unit, vertical = Grid.Half)
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
@@ -409,7 +403,7 @@ private fun ArchivedMonthCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(Grid.Unit)
             ) {
                 ArchiveMiniPill("1. उपचार", kpi.treatedTotalMonth)
                 ArchiveMiniPill("2. टीकाकरण", kpi.vaccinationsMonth)
@@ -420,42 +414,42 @@ private fun ArchivedMonthCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(Grid.Unit)
             ) {
                 Button(
                     onClick = onLoad,
-                    shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 7.dp),
+                    shape = Radii.SmallShape,
+                    contentPadding = PaddingValues(horizontal = Grid.Unit, vertical = Grid.Unit),
                     modifier = Modifier
                         .weight(1.25f)
-                        .heightIn(min = 42.dp)
+                        .heightIn(min = 48.dp)
                 ) {
                     Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(Grid.Half))
                     Text("खोलें (Load)", maxLines = 1, style = MaterialTheme.typography.labelMedium)
                 }
                 OutlinedButton(
                     onClick = onPrint,
-                    shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 7.dp),
+                    shape = Radii.SmallShape,
+                    contentPadding = PaddingValues(horizontal = Grid.Unit, vertical = Grid.Unit),
                     modifier = Modifier
                         .weight(0.9f)
-                        .heightIn(min = 42.dp)
+                        .heightIn(min = 48.dp)
                 ) {
                     Icon(Icons.Default.Print, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
+                    Spacer(modifier = Modifier.width(Grid.Half))
                     Text("प्रिंट", maxLines = 1, style = MaterialTheme.typography.labelMedium)
                 }
                 OutlinedButton(
                     onClick = onDownload,
-                    shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 7.dp),
+                    shape = Radii.SmallShape,
+                    contentPadding = PaddingValues(horizontal = Grid.Unit, vertical = Grid.Unit),
                     modifier = Modifier
                         .weight(0.9f)
-                        .heightIn(min = 42.dp)
+                        .heightIn(min = 48.dp)
                 ) {
                     Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
+                    Spacer(modifier = Modifier.width(Grid.Half))
                     Text("PDF", maxLines = 1, style = MaterialTheme.typography.labelMedium)
                 }
             }
@@ -466,22 +460,23 @@ private fun ArchivedMonthCard(
 @Composable
 private fun ArchiveMiniPill(label: String, value: String) {
     Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+        shape = Radii.SmallShape,
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+        border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+            modifier = Modifier.padding(horizontal = Grid.Unit, vertical = Grid.Half),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1
             )
             Text(
                 text = value,
-                style = TabularTotalTextStyle.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Bold),
+                style = TabularTotalTextStyle,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1
             )

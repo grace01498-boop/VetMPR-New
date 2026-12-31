@@ -53,6 +53,9 @@ import com.vetmpr.mpr.ui.theme.AiFilledCellDark
 import com.vetmpr.mpr.ui.theme.AiFilledCellLight
 import com.vetmpr.mpr.ui.theme.AutoCalcCellDark
 import com.vetmpr.mpr.ui.theme.AutoCalcCellLight
+import com.vetmpr.mpr.ui.theme.Grid
+import com.vetmpr.mpr.ui.theme.LocalIsDarkTheme
+import com.vetmpr.mpr.ui.theme.Radii
 import com.vetmpr.mpr.ui.theme.TabularCellTextStyle
 import com.vetmpr.mpr.ui.theme.TabularTotalTextStyle
 
@@ -67,11 +70,18 @@ fun SectionAccordionCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val dark = LocalIsDarkTheme.current
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shape = Radii.MediumShape,
+        colors = CardDefaults.cardColors(
+            containerColor = if (dark) {
+                MaterialTheme.colorScheme.surface.copy(alpha = 0.84f)
+            } else {
+                Color.White.copy(alpha = 0.90f)
+            }
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = if (dark) 0.24f else 0.14f)),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -79,12 +89,12 @@ fun SectionAccordionCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(onClick = onToggle)
-                    .heightIn(min = 58.dp)
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .heightIn(min = 56.dp)
+                    .padding(Grid.Base),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = Radii.SmallShape,
                     color = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                     shadowElevation = 1.dp
@@ -92,10 +102,10 @@ fun SectionAccordionCard(
                     Text(
                         text = sectionNumber,
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                        modifier = Modifier.padding(horizontal = Grid.Unit, vertical = Grid.Half)
                     )
                 }
-                Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(Grid.Unit))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = title,
@@ -115,20 +125,20 @@ fun SectionAccordionCard(
                     }
                 }
                 if (!summaryBadge.isNullOrBlank()) {
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(Grid.Unit))
                     Surface(
-                        shape = RoundedCornerShape(20.dp),
+                        shape = Radii.PillShape,
                         color = MaterialTheme.colorScheme.secondaryContainer,
                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                     ) {
                         Text(
                             text = summaryBadge,
-                            style = TabularTotalTextStyle.copy(fontSize = 11.5.sp),
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                            style = TabularTotalTextStyle,
+                            modifier = Modifier.padding(horizontal = Grid.Unit, vertical = Grid.Half)
                         )
                     }
                 }
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(Grid.Unit))
                 Icon(
                     imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                     contentDescription = if (expanded) "Collapse section" else "Expand section",
@@ -144,7 +154,7 @@ fun SectionAccordionCard(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 12.dp, end = 12.dp, bottom = 14.dp),
+                        .padding(start = Grid.Base, end = Grid.Base, bottom = Grid.Base),
                     content = content
                 )
             }
@@ -231,7 +241,7 @@ fun LedgerCellInput(
     isTextField: Boolean = false,
     placeholder: String = ""
 ) {
-    val dark = isSystemInDarkTheme()
+    val dark = LocalIsDarkTheme.current
     val bgColor = when {
         readOnly -> if (dark) AutoCalcCellDark else AutoCalcCellLight
         isAiFilled -> if (dark) AiFilledCellDark else AiFilledCellLight

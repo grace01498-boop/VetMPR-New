@@ -23,6 +23,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.unit.dp
+import com.vetmpr.mpr.ui.theme.Grid
+import com.vetmpr.mpr.ui.theme.Radii
 
 /** Smooth animated skeleton shimmer shown while AI reads register photos. */
 @Composable
@@ -48,28 +50,28 @@ fun ScanningShimmerCard(modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(Radii.MediumShape)
             .background(base.copy(alpha = 0.45f))
-            .padding(10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+            .padding(Grid.Base),
+        verticalArrangement = Arrangement.spacedBy(Grid.Unit)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth(0.55f)
                 .height(12.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .clip(Radii.SmallShape)
                 .background(brush)
         )
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(Grid.Unit)
         ) {
             repeat(3) {
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .height(22.dp)
-                        .clip(RoundedCornerShape(6.dp))
+                        .height(24.dp)
+                        .clip(Radii.SmallShape)
                         .background(brush)
                 )
             }
@@ -78,7 +80,7 @@ fun ScanningShimmerCard(modifier: Modifier = Modifier) {
             modifier = Modifier
                 .fillMaxWidth(0.85f)
                 .height(10.dp)
-                .clip(RoundedCornerShape(5.dp))
+                .clip(Radii.SmallShape)
                 .background(brush)
         )
     }
