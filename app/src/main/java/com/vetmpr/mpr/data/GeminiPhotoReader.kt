@@ -1054,4 +1054,100 @@ object GeminiPhotoReader {
         OUTPUT FORMAT: Reply with ONLY valid JSON (no markdown fences, no commentary):
         {"sheets":["s1","s4"],"month":"","date":"","entries":[{"field":"s1_t1_c0","value":"25"},{"field":"s4_r1_c2","value":"120"}]}
     """.trimIndent()
+
+    /**
+     * Maps live webpage form fields (labels/names/placeholders/options) to the user's
+     * MPR data using Gemini (with circuit breaker & backoff). Never receives passwords,
+     * OTPs, or CAPTCHA fields — those are filtered out before calling this method.
+     */
+    suspend fun mapPortalFields(
+        fields: List<PortalWebField>,
+        computedCells: Map<String, String>,
+        targetSheet: MprSheet?,
+        apiKey: String
+    ): Result<List<PortalFillEntry>> = withContext(Dispatchers.IO) {
+        val key = GeminiKeyStore.sanitizeKey(apiKey)
+        if (key.isEmpty()) return@withContext Result.failure(IllegalStateException("No API key"))
+        val safeFields = fields.filter { PortalFieldMapper.isSafeField(it) }.take(80)
+        if (safeFields.isEmpty()) return@withContext Result.success(emptyList())
+
+        val dataSnapshot = JSONObject()
+        computedCells.entries
+            .filter { it.value.isNotBlank() && (it.key.startsWith("meta_") || MprFieldLabels.sheetFor(it.key) != null) }
+            .filter { targetSheet == null || it.key.startsWith("meta_") || MprFieldLabels.sheetFor(it.key) == targetSheet }
+            .take(160)
+            .forEach { (id, v) ->
+                val label = if (id.startsWith("meta_")) id else MprFieldLabels.labelFor(id)
+                dataSnapshot.put(id, JSONObject().put("label", label).put("value", v))
+            }
+        if (dataSnapshot.length() == 0) return@withContext Result.success(emptyList())
+
+        val fieldsJson = JSONArray()
+        val bySelector = safeFields.associateBy { it.selector }
+        safeFields.forEach { f ->
+            fieldsJson.put(
+                JSONObject()
+                    .put("selector", f.selector)
+                    .put("tag", f.tag)
+                    .put("type", f.type)
+                    .put("label", f.label.ifBlank { f.placeholder.ifBlank { f.name.ifBlank { f.id } } })
+                    .put("name", f.name)
+                    .put("options", JSONArray(f.options.take(20)))
+            )
+        }
+
+        val prompt = """
+            You are mapping Veterinary MPR (2025-26) data into an online government portal web form.
+            Match ONLY fields where you are genuinely confident the portal box corresponds to an MPR value!
+            Never invent values, never fill unrelated boxes, and for <select> dropdowns pick an exact matching option string from "options".
+
+            MPR DATA (cellId -> {label, value}):
+            $dataSnapshot
+
+            PORTAL FORM FIELDS:
+            $fieldsJson
+
+            OUTPUT FORMAT: Reply with ONLY valid JSON:
+            {"mappings":[{"selector":"#id","mprId":"s1_t1_c0","value":"25"}]}
+        """.trimIndent()
+
+        try {
+            val parts = JSONArray().put(JSONObject().put("text", prompt))
+            val contents = JSONArray().put(JSONObject().put("role", "user").put("parts", parts))
+            val genConfig = JSONObject()
+                .put("responseMimeType", "application/json")
+                .put("thinkingConfig", JSONObject().put("thinkingLevel", "LOW"))
+            val body = JSONObject().put("contents", contents).put("generationConfig", genConfig)
+            val (rawResp, modelUsed) = postWithFallback(key, body.toString(), timeoutMs = 45000)
+            val inner = stripFences(unwrapGeminiResponse(rawResp))
+            val arr = JSONObject(inner).optJSONArray("mappings") ?: JSONArray()
+            val out = mutableListOf<PortalFillEntry>()
+            val seen = mutableSetOf<String>()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val sel = o.optString("selector", "").trim()
+                val mprId = o.optString("mprId", "").trim()
+                val valStr = o.optString("value", "").trim()
+                val wf = bySelector[sel] ?: continue
+                if (sel in seen || valStr.isEmpty()) continue
+                if (computedCells[mprId].isNullOrBlank()) continue
+                seen.add(sel)
+                out.add(
+                    PortalFillEntry(
+                        selector = sel,
+                        webLabel = wf.label.ifBlank { wf.placeholder.ifBlank { wf.name.ifBlank { wf.id } } },
+                        mprCellId = mprId,
+                        mprLabel = if (mprId.startsWith("meta_")) mprId else MprFieldLabels.labelFor(mprId),
+                        value = valStr,
+                        source = "Gemini ($modelUsed)"
+                    )
+                )
+            }
+            Result.success(out)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
 }

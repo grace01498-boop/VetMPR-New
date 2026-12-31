@@ -110,12 +110,24 @@ class RegisterAiExtractor {
                         rawFullText = finalPass.fullText,
                         targetSheet = targetSheet
                     )
+                    // Extra fallback from origin/main (v1.6): handle plain-Hindi rough notes via RoughDataParser
+                    val effectiveCells = if (parsed.cells.isEmpty() && finalPass.fullText.isNotBlank()) {
+                        com.vetmpr.mpr.domain.RoughDataParser.parse(finalPass.fullText).cells
+                    } else {
+                        parsed.cells
+                    }
 
                     if (photoIndex > 0) summaryBuilder.append("\n---\n")
                     summaryBuilder.append("Photo ").append(photoIndex + 1).append(": ")
-                        .append(parsed.debugSummary)
+                        .append(
+                            if (parsed.cells.isEmpty() && effectiveCells.isNotEmpty()) {
+                                "RoughDataParser matched ${effectiveCells.size} Hindi fields"
+                            } else {
+                                parsed.debugSummary
+                            }
+                        )
 
-                    parsed.cells.forEach { (k, v) ->
+                    effectiveCells.forEach { (k, v) ->
                         if (MprFieldLabels.isValidEditableCellId(k)) {
                             mergedCells[k] = v
                             MprFieldLabels.sheetFor(k)?.let { detectedSheets.add(it) }

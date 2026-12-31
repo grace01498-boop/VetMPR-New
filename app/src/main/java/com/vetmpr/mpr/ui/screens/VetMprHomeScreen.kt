@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Biotech
 import androidx.compose.material.icons.filled.CurrencyRupee
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.MedicalServices
 import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material.icons.filled.Print
@@ -71,12 +72,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.vetmpr.mpr.data.MprArchiveStore
 import com.vetmpr.mpr.data.MprPdfExporter
 import com.vetmpr.mpr.data.NetworkMonitor
 import com.vetmpr.mpr.domain.MprValidator
 import com.vetmpr.mpr.model.MprSheet
 import com.vetmpr.mpr.ui.components.CentreDetailsCard
 import com.vetmpr.mpr.ui.components.PhotoScannerCard
+import com.vetmpr.mpr.ui.components.PortalAutoFillDialog
 import com.vetmpr.mpr.ui.components.ReviewDialog
 import com.vetmpr.mpr.ui.components.SystemHubDialog
 import com.vetmpr.mpr.ui.sheets.Sheet1TreatmentView
@@ -98,10 +101,12 @@ fun VetMprHomeScreen(
     val ctx = LocalContext.current
     var showClearDialog by rememberSaveable { mutableStateOf(false) }
     var showControlCenter by rememberSaveable { mutableStateOf(false) }
-    val isOnline = remember(state.aiState, showControlCenter) { NetworkMonitor.isOnline(ctx) }
+    var showPortalHub by rememberSaveable { mutableStateOf(false) }
+    val isOnline = remember(state.aiState, showControlCenter, showPortalHub) { NetworkMonitor.isOnline(ctx) }
 
     val printAll: () -> Unit = {
         try {
+            MprArchiveStore.saveCurrentMonth(ctx, state.editableCells)
             MprPdfExporter.printPdf(ctx, state.computedCells, null)
         } catch (e: Exception) {
             viewModel.setStatusMessage("Print error: ${e.message}", isError = true)
@@ -110,10 +115,28 @@ fun VetMprHomeScreen(
 
     val downloadAll: () -> Unit = {
         try {
+            val savedRec = MprArchiveStore.saveCurrentMonth(ctx, state.editableCells)
             val savedName = MprPdfExporter.saveToDownloads(ctx, state.computedCells, null)
-            viewModel.setStatusMessage("✅ PDF डाउनलोड हो गई (Downloads folder): $savedName", isError = false)
+            val archNote = savedRec?.let { " • मासिक रिकॉर्ड सेव (${it.label})" }.orEmpty()
+            viewModel.setStatusMessage("✅ PDF डाउनलोड हो गई (Downloads folder): $savedName$archNote", isError = false)
         } catch (e: Exception) {
             viewModel.setStatusMessage("Download error: ${e.message}", isError = true)
+        }
+    }
+
+    val downloadYearly: () -> Unit = {
+        try {
+            // Ensure current month is included before generating yearly cumulative report
+            MprArchiveStore.saveCurrentMonth(ctx, state.editableCells)
+            val records = MprArchiveStore.list(ctx)
+            if (records.isEmpty()) {
+                viewModel.setStatusMessage("वार्षिक PDF के लिए पहले किसी महीने का डेटा भरकर सेव करें।", isError = true)
+            } else {
+                val savedName = MprPdfExporter.saveYearlyToDownloads(ctx, records)
+                viewModel.setStatusMessage("✅ वार्षिक PDF (Apr–Mar, ${records.size} माह) Downloads में सेव: $savedName", isError = false)
+            }
+        } catch (e: Exception) {
+            viewModel.setStatusMessage("Yearly PDF error: ${e.message}", isError = true)
         }
     }
 
@@ -128,6 +151,7 @@ fun VetMprHomeScreen(
 
     val shareAll: () -> Unit = {
         try {
+            MprArchiveStore.saveCurrentMonth(ctx, state.editableCells)
             val file = MprPdfExporter.exportAll(ctx, state.computedCells)
             val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)
             val intent = Intent(Intent.ACTION_SEND).apply {
@@ -263,13 +287,15 @@ fun VetMprHomeScreen(
                 modifier = Modifier.padding(horizontal = 14.dp)
             )
 
-            // 4) Print / Download / Share Bar (All 4 Proformas!)
+            // 4) Print / Download / Share / Yearly PDF / Online Portal Bar
             PrintExportBar(
                 activeSheetTitle = state.activeSheet.shortTitle,
                 onPrintAll = printAll,
                 onDownloadAll = downloadAll,
                 onDownloadCurrent = downloadCurrent,
                 onShareAll = shareAll,
+                onDownloadYearly = downloadYearly,
+                onOpenPortal = { showPortalHub = true },
                 modifier = Modifier.padding(horizontal = 14.dp)
             )
 
@@ -597,6 +623,14 @@ fun VetMprHomeScreen(
             onDismiss = { showControlCenter = false }
         )
     }
+
+    if (showPortalHub) {
+        PortalAutoFillDialog(
+            computedCells = state.computedCells,
+            onStatusToast = { msg, err -> viewModel.setStatusMessage(msg, err) },
+            onDismiss = { showPortalHub = false }
+        )
+    }
 }
 
 @Composable
@@ -776,6 +810,8 @@ private fun PrintExportBar(
     onDownloadAll: () -> Unit,
     onDownloadCurrent: () -> Unit,
     onShareAll: () -> Unit,
+    onDownloadYearly: () -> Unit,
+    onOpenPortal: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Card(
@@ -797,7 +833,7 @@ private fun PrintExportBar(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "प्रिंट व डाउनलोड (4 Proforma PDF)",
+                    text = "प्रिंट, डाउनलोड व ऑनलाइन पोर्टल",
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -848,14 +884,50 @@ private fun PrintExportBar(
                     Text("शेयर", maxLines = 1)
                 }
             }
-            TextButton(
-                onClick = onDownloadCurrent,
-                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                modifier = Modifier.align(Alignment.End)
+            OutlinedButton(
+                onClick = onOpenPortal,
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 44.dp)
+                    .testTag("open_portal_autofill_button")
             ) {
-                Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(14.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("सिर्फ़ $activeSheetTitle डाउनलोड करें", style = MaterialTheme.typography.labelSmall)
+                Icon(
+                    imageVector = Icons.Default.Language,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "ऑनलाइन पोर्टल पर AI से डेटा भरें",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(
+                    onClick = onDownloadYearly,
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                ) {
+                    Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(14.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("वार्षिक PDF (Apr–Mar)", style = MaterialTheme.typography.labelSmall)
+                }
+                TextButton(
+                    onClick = onDownloadCurrent,
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                ) {
+                    Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(14.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("सिर्फ़ $activeSheetTitle डाउनलोड", style = MaterialTheme.typography.labelSmall)
+                }
             }
         }
     }
