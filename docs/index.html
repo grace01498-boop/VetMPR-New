@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="VetMPR Android APK — राजस्थान पशुपालन विभाग के चारों MPR प्रपत्र (उपचार, टीकाकरण, कन्वेंशनल, सेक्स सॉर्टेड) + मासिक रिकॉर्ड व PDF डाउनलोड।" />
+  <title>VetMPR — Free Android APK Download (2025-26)</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%230e254d'/><text x='16' y='22' font-size='18' text-anchor='middle' fill='white'>V</text></svg>" />
+  <style>
+    :root {
+      --bg: #f1f5fb;
+      --card: #ffffff;
+      --ink: #0f172a;
+      --muted: #475569;
+      --border: #dce4f0;
+      --navy: #0e254d;
+      --blue: #1b4580;
+      --teal: #0e6b6b;
+      --green: #15803d;
+      --green-bg: #dcfce7;
+      --amber: #b45309;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Devanagari", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.5;
+      padding: 16px;
+    }
+    .wrap { max-width: 820px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+    .hero {
+      background: linear-gradient(125deg, var(--navy) 0%, var(--blue) 55%, var(--teal) 100%);
+      color: #fff;
+      border-radius: 22px;
+      padding: 28px 22px;
+      box-shadow: 0 12px 30px rgba(14, 37, 77, 0.22);
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .hero-top { display: flex; align-items: center; gap: 14px; }
+    .logo {
+      width: 54px; height: 54px; border-radius: 16px;
+      background: rgba(255,255,255,0.2); border: 1px solid rgba(255,255,255,0.34);
+      display: flex; align-items: center; justify-content: center; font-size: 28px; flex-shrink: 0;
+    }
+    .badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+    .pill {
+      font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px;
+      background: rgba(255,255,255,0.2); border: 1px solid rgba(255,255,255,0.32);
+    }
+    .pill.live { background: rgba(16,185,129,0.26); border-color: rgba(110,231,183,0.55); }
+    .hero h1 { font-size: 26px; font-weight: 800; letter-spacing: -0.3px; }
+    .hero p { font-size: 14px; opacity: 0.94; max-width: 640px; }
+    .cta-row { display: flex; flex-wrap: wrap; gap: 10px; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 13px 20px; border-radius: 14px; font-size: 14px; font-weight: 800;
+      text-decoration: none; cursor: pointer; border: none; transition: transform 0.12s ease, opacity 0.12s ease;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn-dl { background: #16a34a; color: #fff; box-shadow: 0 6px 18px rgba(22, 163, 74, 0.35); flex: 1 1 240px; }
+    .btn-dl:hover { opacity: 0.94; }
+    .btn-drive { background: #fff; color: var(--navy); flex: 1 1 200px; }
+    .btn-glass { background: rgba(255,255,255,0.18); color: #fff; border: 1px solid rgba(255,255,255,0.36); flex: 1 1 140px; font-weight: 700; padding: 10px 14px; font-size: 13px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 20px;
+      padding: 18px; box-shadow: 0 3px 12px rgba(15, 23, 42, 0.05);
+    }
+    .card h2 { font-size: 16px; font-weight: 800; margin-bottom: 10px; color: var(--navy); }
+    .grid-2 { display: grid; grid-template-columns: 1fr; gap: 14px; }
+    @media (min-width: 660px) { .grid-2 { grid-template-columns: 1.25fr 0.75fr; } }
+    .qr-box { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+    .qr-box img { width: 176px; height: 176px; border: 1px solid var(--border); border-radius: 14px; padding: 8px; background: #fff; }
+    .feat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+    .feat {
+      border: 1px solid var(--border); border-left: 4px solid var(--blue); border-radius: 14px;
+      padding: 12px; background: #f8fafc;
+    }
+    .feat strong { display: block; font-size: 13.5px; margin-bottom: 2px; color: var(--navy); }
+    .feat span { font-size: 12.5px; color: var(--muted); }
+    .steps { display: grid; gap: 10px; }
+    .step { display: flex; align-items: flex-start; gap: 12px; font-size: 13.5px; }
+    .step-num {
+      width: 28px; height: 28px; border-radius: 10px; background: var(--navy); color: #fff;
+      font-weight: 800; font-size: 13px; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .meta-note { font-size: 12px; color: rgba(255,255,255,0.86); }
+    .btn-small {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 8px 14px; border-radius: 10px; font-size: 12.5px; font-weight: 700;
+      text-decoration: none; border: 1px solid var(--border); background: var(--bg); color: var(--navy); cursor: pointer;
+    }
+    .toast { font-size: 12.5px; font-weight: 700; color: #bbf7d0; min-height: 18px; }
+    footer { text-align: center; font-size: 12px; color: var(--muted); padding: 6px 8px 18px; }
+    footer a { color: var(--blue); text-decoration: none; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <!-- Hero Download Banner -->
+    <section class="hero">
+      <div class="hero-top">
+        <div class="logo">🏥</div>
+        <div>
+          <h1>VetMPR Android App</h1>
+          <div class="badges">
+            <span class="pill live" id="verBadge">● Latest: v3.3</span>
+            <span class="pill" id="sizeBadge">~60 MB APK</span>
+            <span class="pill">100% Free • No Login</span>
+          </div>
+        </div>
+      </div>
+
+      <p>
+        राजस्थान पशुपालन विभाग की मासिक प्रगति रिपोर्ट (MPR 2025-26) के <strong>चारों आधिकारिक प्रपत्र</strong>
+        (उपचार, टीकाकरण, कन्वेंशनल और सेक्स सॉर्टेड) अब सिर्फ़ <strong>फ़ोटो</strong> से भरें — अपने-आप टोटल, मासिक रिकॉर्ड, प्रिंट/PDF और ऑनलाइन पोर्टल Auto-Fill सहित।
+      </p>
+
+      <div class="cta-row">
+        <a id="primaryDl" class="btn btn-dl" href="https://github.com/grace01498-boop/VetMPR-New/releases/download/v3.3/VetMPR-v3.3.apk">
+          ⬇️ सीधा APK डाउनलोड करें (<span id="dlVer">v3.3</span>)
+        </a>
+        <a class="btn btn-drive" href="https://drive.google.com/file/d/1VmhiE3Gx8Cve9ZVyzgG_HEIoYdItUURX/view?usp=drivesdk" target="_blank" rel="noopener">
+          📁 Google Drive से डाउनलोड
+        </a>
+      </div>
+
+      <div class="cta-row">
+        <button class="btn btn-glass" id="waShareBtn" type="button">💬 WhatsApp पर शेयर करें</button>
+        <button class="btn btn-glass" id="copyBtn" type="button">🔗 लिंक कॉपी करें</button>
+        <a class="btn btn-glass" href="https://github.com/grace01498-boop/VetMPR-New/releases" target="_blank" rel="noopener">📋 सभी वर्ज़न देखें</a>
+      </div>
+
+      <div class="meta-note">बिना ZIP खोले सीधा <code>.apk</code> डाउनलोड • Android 7.0+ (minSdk 24) • हर नए अपडेट पर यह बटन अपने-आप लेटेस्ट वर्ज़न पर अपडेट होता है।</div>
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    </section>
+
+    <!-- Install Guide + QR Code -->
+    <section class="grid-2">
+      <div class="card">
+        <h2>📲 फोन में कैसे इंस्टॉल करें (3 आसान कदम)</h2>
+        <div class="steps">
+          <div class="step">
+            <div class="step-num">1</div>
+            <div><strong>APK डाउनलोड करें:</strong> ऊपर हरे <strong>"सीधा APK डाउनलोड करें"</strong> बटन पर टैप करें। फ़ाइल 2–10 सेकंड में डाउनलोड हो जाएगी।</div>
+          </div>
+          <div class="step">
+            <div class="step-num">2</div>
+            <div><strong>अनुमति दें (सिर्फ़ पहली बार):</strong> डाउनलोड हुई <code>VetMPR-v3.3.apk</code> पर टैप करें → यदि Android पूछे तो <strong>Settings → Allow from this source</strong> चालू करें।</div>
+          </div>
+          <div class="step">
+            <div class="step-num">3</div>
+            <div><strong>Install &amp; Open:</strong> <strong>Install</strong> दबाएं और ऐप खोलें। पुराने वर्ज़न के ऊपर भी यह सीधे अपडेट हो जाता है (आपका सेव डेटा सुरक्षित रहेगा)।</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card qr-box">
+        <h2>📷 स्कैन करके डाउनलोड करें</h2>
+        <img src="./qr.svg" alt="VetMPR Download QR Code" />
+        <a class="btn-small" href="./qr.png" download="VetMPR-Download-QR.png">⬇️ QR कोड (PNG) सेव करें</a>
+      </div>
+    </section>
+
+    <!-- Features -->
+    <section class="card">
+      <h2>✨ मुख्य सुविधाएँ (VetMPR v3.3)</h2>
+      <div class="feat-grid">
+        <div class="feat">
+          <strong>1. चार अलग-अलग प्रपत्र पेज</strong>
+          <span>1. उपचार • 2. टीकाकरण (32 कॉलम) • 3. कन्वेंशनल • 4. सेक्स सॉर्टेड — बिल्कुल आधिकारिक फ़ॉर्म जैसा क्रम।</span>
+        </div>
+        <div class="feat" style="border-left-color: #0f7a4a;">
+          <strong>2. नया 5वाँ टैब: रिकॉर्ड (मासिक हिस्ट्री)</strong>
+          <span>हर माह की MPR ऑटो-सेव होती रहती है। तारीख व माह (जैसे 16 जून या फरवरी) डालकर तुरंत निकालें/प्रिंट करें।</span>
+        </div>
+        <div class="feat" style="border-left-color: #0e6b6b;">
+          <strong>3. स्मार्ट AI + ऑफ़लाइन टेबल रीडर</strong>
+          <span>फ़ोटो खींचते ही रफ़ डायरी व छपी हुई टेबल पढ़कर सही खानों में भरता है और टोटल अपने-आप जांचता है।</span>
+        </div>
+        <div class="feat" style="border-left-color: #c26a0a;">
+          <strong>4. प्रिंट, PDF, बैकअप व ऑनलाइन पोर्टल</strong>
+          <span>हस्ताक्षर/मुहर सहित A4 PDF, वार्षिक Apr–Mar PDF, सुरक्षित AES-256-GCM एन्क्रिप्शन और ऑनलाइन पोर्टल Auto-Fill।</span>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      <p>
+        <strong>डिस्क्लेमर:</strong> यह एक स्वतंत्र सहायक टूल है जो पशुचिकित्सा स्टाफ के दैनिक MPR कार्य को आसान बनाने हेतु बनाया गया है। यह राजस्थान सरकार या Google Play का आधिकारिक ऐप नहीं है।
+      </p>
+      <p style="margin-top: 6px;">
+        Source &amp; Releases: <a href="https://github.com/grace01498-boop/VetMPR-New" target="_blank" rel="noopener">github.com/grace01498-boop/VetMPR-New</a>
+      </p>
+    </footer>
+  </main>
+
+  <script>
+    const FALLBACK_URL = 'https://github.com/grace01498-boop/VetMPR-New/releases/download/v3.3/VetMPR-v3.3.apk';
+    const PAGE_URL = window.location.href.split('#')[0];
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      setTimeout(() => { if (el.textContent === msg) el.textContent = ''; }, 3000);
+    }
+
+    document.getElementById('copyBtn').addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(PAGE_URL);
+        showToast('✅ डाउनलोड पेज का लिंक कॉपी हो गया — अब कहीं भी पेस्ट कर दें!');
+      } catch (_e) {
+        prompt('लिंक कॉपी करें:', PAGE_URL);
+      }
+    });
+
+    document.getElementById('waShareBtn').addEventListener('click', () => {
+      const text = `VetMPR Android App (फ्री डाउनलोड — चारों प्रपत्र + मासिक रिकॉर्ड + PDF):\n${PAGE_URL}`;
+      window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+    });
+
+    // Dynamically point the download button to the newest GitHub Release APK automatically
+    fetch('https://api.github.com/repos/grace01498-boop/VetMPR-New/releases/latest', {
+      headers: { 'Accept': 'application/vnd.github+json' }
+    })
+      .then(r => r.ok ? r.json() : null)
+      .then(rel => {
+        if (!rel || !Array.isArray(rel.assets)) return;
+        const apk = rel.assets.find(a => a.name && a.name.toLowerCase().endsWith('.apk'));
+        if (!apk || !apk.browser_download_url) return;
+        document.getElementById('primaryDl').href = apk.browser_download_url;
+        document.getElementById('verBadge').textContent = `● Latest: ${rel.tag_name}`;
+        document.getElementById('dlVer').textContent = rel.tag_name;
+        if (apk.size) {
+          const mb = (apk.size / (1024 * 1024)).toFixed(1);
+          document.getElementById('sizeBadge').textContent = `${mb} MB APK`;
+        }
+      })
+      .catch(() => {
+        document.getElementById('primaryDl').href = FALLBACK_URL;
+      });
+  </script>
+</body>
+</html>
