@@ -235,13 +235,28 @@ object OfflineTableParser {
     private fun isPrintedProforma(low: String, rows: List<TableRow>): Boolean {
         val proformaCues = listOf(
             "monthly progress", "monthly pogress", "progress of ai",
-            "indegineous", "indigenous", "frozen semen", "bharat pashudhan",
-            "farmers benefitted", "all other inst", "suspected outbreak",
-            "cattle heads", "vaccination done", "treatment during",
-            "camps in gaushala", "combat infertility", "balance as on 1st april"
+            "health activities", "indegineous", "indigenous", "frozen semen",
+            "bharat pashudhan", "farmers benefitted", "all other inst",
+            "suspected outbreak", "cattle heads", "vaccination done",
+            "treatment during", "camps in gaushala", "combat infertility",
+            "balance as on 1st april", "rkvy", "ascad", "bhed nishkarman",
+            "sheep pox", "jdah"
         )
         val hits = proformaCues.count { low.contains(it) }
-        return hits >= 2 || (hits >= 1 && rows.size >= 8)
+        if (hits >= 2 || (hits >= 1 && rows.size >= 8)) return true
+        // Cropped proforma header row check (even if only 3-7 rows are visible in photo!)
+        val hasTreatHdr = rows.any { r ->
+            listOf("cattle", "buffalo", "sheep", "goat", "equine", "camel").count { r.lower.contains(it) } >= 3
+        }
+        val hasBreedHdr = rows.any { r ->
+            listOf("gir", "rathi", "sahiwal", "kankrej", "murrah", "surti").count { r.lower.contains(it) } >= 3
+        }
+        val hasVaccHdr = rows.any { r ->
+            listOf("hs", "bq", "fmd", "lsd", "et", "ppr", "arv", "csf").count {
+                Regex("""\b$it\b""").containsMatchIn(r.lower)
+            } >= 4
+        }
+        return hasTreatHdr || hasBreedHdr || hasVaccHdr
     }
 
     // ==================== ROW CLUSTERING ====================
