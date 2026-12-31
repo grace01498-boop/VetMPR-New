@@ -56,9 +56,9 @@ fun AmbientGlowBackground(
 ) {
     val dark = LocalIsDarkTheme.current
     val baseBg = MaterialTheme.colorScheme.background
-    val glowPrimary = if (dark) Color(0xFF2563EB).copy(alpha = 0.18f) else Color(0xFF1B4580).copy(alpha = 0.08f)
-    val glowTeal = if (dark) Color(0xFF0D9488).copy(alpha = 0.16f) else Color(0xFF0E6B6B).copy(alpha = 0.07f)
-    val glowEmerald = if (dark) Color(0xFF10B981).copy(alpha = 0.10f) else Color(0xFF10B981).copy(alpha = 0.05f)
+    val glowPrimary = if (dark) Color(0xFF4E7A56).copy(alpha = 0.22f) else Color(0xFF557A46).copy(alpha = 0.14f)
+    val glowTeal = if (dark) Color(0xFF2A7A6E).copy(alpha = 0.20f) else Color(0xFF2E6F5E).copy(alpha = 0.12f)
+    val glowEmerald = if (dark) Color(0xFF3B6E4C).copy(alpha = 0.16f) else Color(0xFF6B8E5E).copy(alpha = 0.12f)
 
     Box(modifier = modifier.fillMaxSize().background(baseBg)) {
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -98,9 +98,8 @@ fun AmbientGlowBackground(
 
 /**
  * Layered Glassmorphism card container:
- * - Translucent frosted fill tuned for both Light & Dark themes
- * - Soft specular hairline border (subtle highlight + glow tint)
- * - 8-point grid padding & smooth 16dp/24dp corner depth
+ * - Soft olive-tinted frosted fill (Light) / soft olive-charcoal fill (Dark) — zero harsh white!
+ * - Subtle olive-sage hairline border & depth shadow
  */
 @Composable
 fun GlassCard(
@@ -112,22 +111,18 @@ fun GlassCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val dark = LocalIsDarkTheme.current
-    val fillColor = if (dark) {
-        MaterialTheme.colorScheme.surface.copy(alpha = 0.82f)
-    } else {
-        Color.White.copy(alpha = 0.90f)
-    }
+    val fillColor = MaterialTheme.colorScheme.surface.copy(alpha = if (dark) 0.90f else 0.94f)
     val borderBrush = Brush.linearGradient(
         colors = if (glowAccent != null) {
             listOf(
-                glowAccent.copy(alpha = if (dark) 0.48f else 0.35f),
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
-                glowAccent.copy(alpha = if (dark) 0.22f else 0.14f)
+                glowAccent.copy(alpha = if (dark) 0.48f else 0.34f),
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f),
+                glowAccent.copy(alpha = if (dark) 0.24f else 0.16f)
             )
         } else {
             listOf(
-                Color.White.copy(alpha = if (dark) 0.16f else 0.95f),
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (dark) 0.45f else 0.85f)
+                MaterialTheme.colorScheme.outline.copy(alpha = if (dark) 0.50f else 0.45f),
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (dark) 0.55f else 0.85f)
             )
         }
     )
@@ -205,10 +200,10 @@ fun ProformaActivityOverviewCard(
     val totalActivities = (treat + vacc + conv + ss).toInt()
 
     val items = listOf(
-        Triple("1. उपचार", treat, BrandGradientMid),
-        Triple("2. टीकाकरण", vacc, Color(0xFF0F7A4A)),
-        Triple("3. कन्वेंशन", conv, Color(0xFF2563EB)),
-        Triple("4. सेक्स सॉर्ट", ss, BrandGradientEnd)
+        Triple("1. उपचार", treat, Color(0xFF4F7942)),     // Olive Green
+        Triple("2. टीकाकरण", vacc, Color(0xFF1E6E46)),    // Deep Forest Green
+        Triple("3. कन्वेंशन", conv, Color(0xFF2D6A6A)),   // Deep Sage Teal
+        Triple("4. सेक्स सॉर्ट", ss, Color(0xFF8C5A18))   // Warm Muted Ochre
     )
 
     GlassCard(

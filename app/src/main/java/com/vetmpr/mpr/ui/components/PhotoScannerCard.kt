@@ -182,11 +182,7 @@ fun PhotoScannerCard(
         modifier = modifier.fillMaxWidth(),
         shape = Radii.MediumShape,
         colors = CardDefaults.cardColors(
-            containerColor = if (dark) {
-                MaterialTheme.colorScheme.surface.copy(alpha = 0.84f)
-            } else {
-                Color.White.copy(alpha = 0.92f)
-            }
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = if (dark) 0.90f else 0.94f)
         ),
         border = BorderStroke(if (photos.isNotEmpty() || isExtracting) 1.5.dp else 1.dp, glowBorderColor),
         elevation = CardDefaults.cardElevation(defaultElevation = if (photos.isNotEmpty()) 6.dp else 3.dp)

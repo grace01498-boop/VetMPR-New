@@ -75,11 +75,7 @@ fun SectionAccordionCard(
         modifier = modifier.fillMaxWidth(),
         shape = Radii.MediumShape,
         colors = CardDefaults.cardColors(
-            containerColor = if (dark) {
-                MaterialTheme.colorScheme.surface.copy(alpha = 0.84f)
-            } else {
-                Color.White.copy(alpha = 0.90f)
-            }
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = if (dark) 0.90f else 0.94f)
         ),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = if (dark) 0.24f else 0.14f)),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)

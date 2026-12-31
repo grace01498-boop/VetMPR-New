@@ -789,7 +789,7 @@ private fun BrandTopBar(
                                 border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.32f))
                             ) {
                                 Text(
-                                    text = "v4.0",
+                                    text = "v4.1",
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                     color = Color.White,
                                     modifier = Modifier.padding(horizontal = Grid.Unit, vertical = 2.dp)
@@ -867,11 +867,7 @@ private fun ExecutiveKpiCard(
     val dark = com.vetmpr.mpr.ui.theme.LocalIsDarkTheme.current
     Surface(
         shape = Radii.MediumShape,
-        color = if (dark) {
-            MaterialTheme.colorScheme.surface.copy(alpha = 0.84f)
-        } else {
-            Color.White.copy(alpha = 0.90f)
-        },
+        color = MaterialTheme.colorScheme.surface.copy(alpha = if (dark) 0.90f else 0.94f),
         border = BorderStroke(1.dp, accentColor.copy(alpha = if (dark) 0.36f else 0.24f)),
         shadowElevation = 3.dp
     ) {
@@ -944,11 +940,7 @@ private fun PrintExportBar(
         modifier = modifier.fillMaxWidth(),
         shape = Radii.MediumShape,
         colors = CardDefaults.cardColors(
-            containerColor = if (dark) {
-                MaterialTheme.colorScheme.surface.copy(alpha = 0.84f)
-            } else {
-                Color.White.copy(alpha = 0.90f)
-            }
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = if (dark) 0.90f else 0.94f)
         ),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = if (dark) 0.30f else 0.18f)),
         elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
@@ -1082,12 +1074,8 @@ private fun ProfessionalBottomNav(
         SheetTab(MprSheet.SEX_SORTED, "सेक्स सॉर्ट", Icons.Default.Biotech)
     )
     Surface(
-        color = if (dark) {
-            MaterialTheme.colorScheme.surface.copy(alpha = 0.90f)
-        } else {
-            Color.White.copy(alpha = 0.92f)
-        },
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = if (dark) 0.94f else 0.96f),
+        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
         shadowElevation = 8.dp
     ) {
         NavigationBar(

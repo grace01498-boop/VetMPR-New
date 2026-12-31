@@ -78,11 +78,7 @@ fun CentreDetailsCard(
         modifier = modifier.fillMaxWidth(),
         shape = Radii.MediumShape,
         colors = CardDefaults.cardColors(
-            containerColor = if (dark) {
-                MaterialTheme.colorScheme.surface.copy(alpha = 0.84f)
-            } else {
-                androidx.compose.ui.graphics.Color.White.copy(alpha = 0.90f)
-            }
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = if (dark) 0.90f else 0.94f)
         ),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = if (dark) 0.30f else 0.16f)),
         elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
