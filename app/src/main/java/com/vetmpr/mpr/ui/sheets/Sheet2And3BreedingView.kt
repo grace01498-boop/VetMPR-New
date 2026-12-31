@@ -41,9 +41,9 @@ fun Sheet2And3BreedingView(
 ) {
     val prefix = if (isSexSorted) "s2" else "s3"
     val sheetTitle = if (isSexSorted) {
-        "Sheet 2: Breeding — Sex Sorted Semen (2025-26)"
+        "प्रपत्र 4: सेक्स सॉर्टेड सीमेन (Sex Sorted AI)"
     } else {
-        "Sheet 3: Breeding — Conventional Semen (2025-26)"
+        "प्रपत्र 3: कन्वेंशनल सीमेन (Conventional AI)"
     }
     val rowDefs = if (isSexSorted) MprSchemaSpec.s2RowDefs else MprSchemaSpec.s3RowDefs
     val autoRows = if (isSexSorted) setOf(5, 11) else setOf(5, 9)
@@ -70,9 +70,14 @@ fun Sheet2And3BreedingView(
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.primary
                 )
+                Text(
+                    text = "सफ़ेद: भरें • हरे: फोटो से भरे • नीले/ग्रे: अपने-आप टोटल व शुल्क (₹)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 Spacer(modifier = Modifier.height(10.dp))
                 MetaTextField(
-                    label = "Office",
+                    label = "कार्यालय / केंद्र (Office)",
                     value = computedCells["${prefix}_office"].orEmpty(),
                     onValueChange = { onCellChange("${prefix}_office", it) },
                     testTagName = "${prefix}_office_input",
@@ -84,14 +89,14 @@ fun Sheet2And3BreedingView(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     MetaTextField(
-                        label = "District",
+                        label = "ज़िला (District)",
                         value = computedCells["${prefix}_district"].orEmpty(),
                         onValueChange = { onCellChange("${prefix}_district", it) },
                         testTagName = "${prefix}_district_input",
                         modifier = Modifier.weight(1f)
                     )
                     MonthPickerField(
-                        label = "Month",
+                        label = "माह (Month)",
                         value = computedCells["${prefix}_month"].orEmpty(),
                         onValueChange = { onCellChange("${prefix}_month", it) },
                         testTagName = "${prefix}_month_input",
@@ -104,8 +109,8 @@ fun Sheet2And3BreedingView(
         // SECTIONS 1-4: AI PROGRESS, PD FOLLOW UP, CALF BORN, FROZEN SEMEN STATUS
         SectionAccordionCard(
             sectionNumber = "1–4",
-            title = "AI Progress, PD Follow Up, Calf Born & Frozen Semen",
-            subtitle = "Indigenous Cow, Cross-breed, Exotic Cow & Buffalo",
+            title = "AI प्रगति, PD जाँच, बछड़े जन्म व सीमेन स्टॉक",
+            subtitle = "देसी गाय, क्रॉस-ब्रीड, विदेशी गाय और भैंस (Total अपने-आप)",
             summaryBadge = "AI(M): ${computedCells["${prefix}_r0_c15"].orEmpty().ifEmpty { "0" }}",
             expanded = gridOpen,
             onToggle = { gridOpen = !gridOpen }

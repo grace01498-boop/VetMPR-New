@@ -11,8 +11,10 @@ android {
     applicationId = "com.vetmpr.mpr"
     minSdk = 24
     targetSdk = 36
-    versionCode = 7
-    versionName = "1.6"
+    versionCode = 15
+    versionName = "3.3"
+    val proxyUrl = (System.getenv("AI_PROXY_URL") ?: "").trim().replace("\"", "")
+    buildConfigField("String", "DEFAULT_AI_PROXY_URL", "\"$proxyUrl\"")
   }
 
   signingConfigs {
@@ -45,6 +47,9 @@ android {
     includeInApk = false
     includeInBundle = true
   }
+  testOptions {
+    unitTests.isReturnDefaultValues = true
+  }
 }
 
 dependencies {
@@ -66,5 +71,6 @@ dependencies {
   implementation(libs.mlkit.text.recognition)
   implementation(libs.mlkit.text.recognition.devanagari)
   debugImplementation(libs.androidx.compose.ui.tooling)
-  testImplementation(libs.junit)
+  testImplementation("junit:junit:4.13.2")
+  testImplementation("org.json:json:20240303")
 }

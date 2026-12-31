@@ -2,41 +2,46 @@ package com.vetmpr.mpr.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Clinical-Civic Rajasthan Vet MPR Palette
-val NavyPrimary = Color(0xFF1B3B6F)
+// Clinical-Civic Premium Vet MPR Palette (Royal Navy → Deep Teal)
+val BrandGradientStart = Color(0xFF0E254D)
+val BrandGradientMid = Color(0xFF1B4580)
+val BrandGradientEnd = Color(0xFF0E6B6B)
+
+val NavyPrimary = Color(0xFF163A70)
 val NavyOnPrimary = Color(0xFFFFFFFF)
-val NavyPrimaryContainer = Color(0xFFD9E5FF)
-val NavyOnPrimaryContainer = Color(0xFF0A1D40)
+val NavyPrimaryContainer = Color(0xFFDCE8FF)
+val NavyOnPrimaryContainer = Color(0xFF0A1E42)
 
-val AmberSecondary = Color(0xFFB4690E)
+val AmberSecondary = Color(0xFFC26A0A)
 val AmberOnSecondary = Color(0xFFFFFFFF)
-val AmberSecondaryContainer = Color(0xFFFFE6B8)
-val AmberOnSecondaryContainer = Color(0xFF3A1E00)
+val AmberSecondaryContainer = Color(0xFFFFECC9)
+val AmberOnSecondaryContainer = Color(0xFF3E1F00)
 
-val EmeraldTertiary = Color(0xFF15803D)
+val EmeraldTertiary = Color(0xFF0F7A4A)
 val EmeraldOnTertiary = Color(0xFFFFFFFF)
-val EmeraldTertiaryContainer = Color(0xFFDCFCE7)
-val EmeraldOnTertiaryContainer = Color(0xFF052E16)
+val EmeraldTertiaryContainer = Color(0xFFD1FAE5)
+val EmeraldOnTertiaryContainer = Color(0xFF04301D)
 
-val PaperBackground = Color(0xFFF4F7FB)
+val PaperBackground = Color(0xFFF1F5FB)
 val PaperSurface = Color(0xFFFFFFFF)
-val PaperSurfaceVariant = Color(0xFFE7EEF8)
-val InkOnSurface = Color(0xFF0F172A)
+val PaperSurfaceVariant = Color(0xFFE6EEF9)
+val InkOnSurface = Color(0xFF0E172A)
 val SlateOnSurfaceVariant = Color(0xFF475569)
 val LedgerOutline = Color(0xFFCBD5E1)
-val LedgerOutlineVariant = Color(0xFFE2E8F0)
+val LedgerOutlineVariant = Color(0xFFDCE4F0)
 
 val AlertRed = Color(0xFFDC2626)
 val AlertRedContainer = Color(0xFFFEE2E2)
 val AlertOnRedContainer = Color(0xFF7F1D1D)
 
-// Semantic Ledger Colors
-val AiFilledCellLight = Color(0xFFDCFCE7)
-val AiFilledCellDark = Color(0xFF143824)
-val AutoCalcCellLight = Color(0xFFF1F5F9)
-val AutoCalcCellDark = Color(0xFF1E293B)
-val OfficialBlueShade = Color(0xFF4472C4)
-val OfficialGreyShade = Color(0xFFBFBFBF)
+// Semantic Ledger Colors (crisp green AI-filled & sky-blue auto-totals)
+val AiFilledCellLight = Color(0xFFD6F9E6)
+val AiFilledCellBorderLight = Color(0xFF10B981)
+val AiFilledCellDark = Color(0xFF123B26)
+val AutoCalcCellLight = Color(0xFFE4EEFF)
+val AutoCalcCellDark = Color(0xFF1B2B45)
+val OfficialBlueShade = Color(0xFF3B66B8)
+val OfficialGreyShade = Color(0xFFCBD5E1)
 
 // Dark Palette
 val DarkPrimary = Color(0xFFA6C8FF)

@@ -1,29 +1,54 @@
 package com.vetmpr.mpr.ui.screens
 
 import android.content.Intent
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Biotech
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.CurrencyRupee
+import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.MedicalServices
 import androidx.compose.material.icons.filled.Pets
+import androidx.compose.material.icons.filled.Print
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Undo
 import androidx.compose.material.icons.filled.Vaccines
+import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -32,47 +57,154 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.vetmpr.mpr.data.MprArchiveStore
 import com.vetmpr.mpr.data.MprPdfExporter
+import com.vetmpr.mpr.data.NetworkMonitor
+import com.vetmpr.mpr.domain.MprValidator
 import com.vetmpr.mpr.model.MprSheet
-import com.vetmpr.mpr.ui.components.KpiMetricPill
-import com.vetmpr.mpr.ui.components.ManualTextCard
+import com.vetmpr.mpr.ui.components.CentreDetailsCard
 import com.vetmpr.mpr.ui.components.PhotoScannerCard
+import com.vetmpr.mpr.ui.components.PortalAutoFillDialog
 import com.vetmpr.mpr.ui.components.ReviewDialog
-import com.vetmpr.mpr.ui.components.VoiceInputCard
+import com.vetmpr.mpr.ui.components.SystemHubDialog
 import com.vetmpr.mpr.ui.sheets.Sheet1TreatmentView
 import com.vetmpr.mpr.ui.sheets.Sheet2And3BreedingView
 import com.vetmpr.mpr.ui.sheets.Sheet4VaccinationView
+import com.vetmpr.mpr.ui.theme.TabularTotalTextStyle
+import com.vetmpr.mpr.ui.theme.ThemeMode
 import com.vetmpr.mpr.viewmodel.VetMprViewModel
 
-private data class SheetTab(val sheet: MprSheet, val icon: ImageVector)
+private data class SheetTab(val sheet: MprSheet, val navLabel: String, val icon: ImageVector)
 
 @Composable
-fun VetMprHomeScreen(viewModel: VetMprViewModel) {
+fun VetMprHomeScreen(
+    viewModel: VetMprViewModel,
+    themeMode: ThemeMode = ThemeMode.SYSTEM,
+    onThemeModeChange: (ThemeMode) -> Unit = {}
+) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
     var showClearDialog by rememberSaveable { mutableStateOf(false) }
+    var showControlCenter by rememberSaveable { mutableStateOf(false) }
+    var showPortalHub by rememberSaveable { mutableStateOf(false) }
+    var showArchiveTab by rememberSaveable { mutableStateOf(false) }
+    val isOnline = remember(state.aiState, showControlCenter, showPortalHub) { NetworkMonitor.isOnline(ctx) }
+
+    val printAll: () -> Unit = {
+        try {
+            MprArchiveStore.saveCurrentMonth(ctx, state.editableCells)
+            viewModel.refreshArchive()
+            MprPdfExporter.printPdf(ctx, state.computedCells, null)
+        } catch (e: Exception) {
+            viewModel.setStatusMessage("Print error: ${e.message}", isError = true)
+        }
+    }
+
+    val downloadAll: () -> Unit = {
+        try {
+            val savedRec = MprArchiveStore.saveCurrentMonth(ctx, state.editableCells)
+            viewModel.refreshArchive()
+            val savedName = MprPdfExporter.saveToDownloads(ctx, state.computedCells, null)
+            val archNote = savedRec?.let { " • मासिक रिकॉर्ड सेव (${it.label})" }.orEmpty()
+            viewModel.setStatusMessage("✅ PDF डाउनलोड हो गई (Downloads folder): $savedName$archNote", isError = false)
+        } catch (e: Exception) {
+            viewModel.setStatusMessage("Download error: ${e.message}", isError = true)
+        }
+    }
+
+    val downloadYearly: () -> Unit = {
+        try {
+            // Ensure current month is included before generating yearly cumulative report
+            MprArchiveStore.saveCurrentMonth(ctx, state.editableCells)
+            viewModel.refreshArchive()
+            val records = MprArchiveStore.list(ctx)
+            if (records.isEmpty()) {
+                viewModel.setStatusMessage("वार्षिक PDF के लिए पहले किसी महीने का डेटा भरकर सेव करें।", isError = true)
+            } else {
+                val savedName = MprPdfExporter.saveYearlyToDownloads(ctx, records)
+                viewModel.setStatusMessage("✅ वार्षिक PDF (Apr–Mar, ${records.size} माह) Downloads में सेव: $savedName", isError = false)
+            }
+        } catch (e: Exception) {
+            viewModel.setStatusMessage("Yearly PDF error: ${e.message}", isError = true)
+        }
+    }
+
+    val downloadCurrent: () -> Unit = {
+        try {
+            val savedName = MprPdfExporter.saveToDownloads(ctx, state.computedCells, state.activeSheet)
+            viewModel.setStatusMessage("✅ PDF डाउनलोड हो गई (Downloads folder): $savedName", isError = false)
+        } catch (e: Exception) {
+            viewModel.setStatusMessage("Download error: ${e.message}", isError = true)
+        }
+    }
+
+    val shareAll: () -> Unit = {
+        try {
+            MprArchiveStore.saveCurrentMonth(ctx, state.editableCells)
+            viewModel.refreshArchive()
+            val file = MprPdfExporter.exportAll(ctx, state.computedCells)
+            val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "application/pdf"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            ctx.startActivity(Intent.createChooser(intent, "Share Vet MPR 4-Proforma PDF"))
+        } catch (e: Exception) {
+            viewModel.setStatusMessage("Share error: ${e.message}", isError = true)
+        }
+    }
+
+    val warningsCount = remember(state.computedCells) {
+        MprValidator.validate(state.computedCells).count {
+            it.message.contains("mismatch", ignoreCase = true) ||
+                it.message.contains("negative", ignoreCase = true)
+        }
+    }
 
     Scaffold(
-        topBar = {},
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            BrandTopBar(
+                geminiActive = state.geminiSaved || state.serverProxyActive,
+                serverProxyActive = state.serverProxyActive,
+                isOnline = isOnline,
+                onControlCenterClick = { showControlCenter = true },
+                onPrintClick = printAll,
+                onClearClick = { showClearDialog = true }
+            )
+        },
         bottomBar = {
-            Surface(tonalElevation = 3.dp, shadowElevation = 4.dp) {
-                SheetBottomNav(
-                    activeSheet = state.activeSheet,
-                    filledCounts = state.sheetFilledCounts,
-                    onSelect = { viewModel.selectSheet(it) }
-                )
-            }
+            ProfessionalBottomNav(
+                activeSheet = state.activeSheet,
+                isArchiveSelected = showArchiveTab,
+                filledCounts = state.sheetFilledCounts,
+                archiveCount = state.archivedRecords.size,
+                onSelect = { sheet ->
+                    showArchiveTab = false
+                    viewModel.selectSheet(sheet)
+                },
+                onSelectArchive = {
+                    viewModel.refreshArchive()
+                    showArchiveTab = true
+                }
+            )
         }
     ) { padding ->
         Column(
@@ -82,88 +214,126 @@ fun VetMprHomeScreen(viewModel: VetMprViewModel) {
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Header
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Vet MPR (2025-26) v1.6",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Text(
-                        text = if (state.geminiSaved) {
-                            "✨ Gemini 3.8 AI • Saved (Phone)"
-                        } else {
-                            "Offline Hindi+English OCR • Saved (Phone)"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                TextButton(onClick = { showClearDialog = true }) {
-                    Text("Clear data", color = MaterialTheme.colorScheme.error)
-                }
+            Spacer(modifier = Modifier.height(2.dp))
+
+            if (showArchiveTab) {
+                SavedMprArchiveView(
+                    records = state.archivedRecords,
+                    onSaveCurrentMonth = { viewModel.saveCurrentMonthToArchive() },
+                    onLoadRecord = { rec ->
+                        viewModel.loadArchivedMonth(rec)
+                        showArchiveTab = false
+                    },
+                    onPrintRecord = { rec ->
+                        try {
+                            val computed = com.vetmpr.mpr.domain.MprCalculator.recalculate(rec.cells)
+                            MprPdfExporter.printPdf(ctx, computed, null)
+                        } catch (e: Exception) {
+                            viewModel.setStatusMessage("Print error: ${e.message}", isError = true)
+                        }
+                    },
+                    onDownloadRecordPdf = { rec ->
+                        try {
+                            val computed = com.vetmpr.mpr.domain.MprCalculator.recalculate(rec.cells)
+                            val savedName = MprPdfExporter.saveToDownloads(ctx, computed, null)
+                            viewModel.setStatusMessage("✅ ${rec.label} PDF सेव: $savedName", isError = false)
+                        } catch (e: Exception) {
+                            viewModel.setStatusMessage("Download error: ${e.message}", isError = true)
+                        }
+                    },
+                    onDownloadYearlyPdf = downloadYearly,
+                    onDeleteRecord = { id -> viewModel.deleteArchivedMonth(id) },
+                    modifier = Modifier.padding(horizontal = 14.dp)
+                )
+                Spacer(modifier = Modifier.height(28.dp))
+                return@Column
             }
 
-            // KPI pills
+            // 1) Shared Centre / Institution Profile (applies to ALL 4 proformas & PDF print header)
+            CentreDetailsCard(
+                centerName = state.editableCells["meta_center"].orEmpty(),
+                district = state.editableCells["meta_district"].orEmpty(),
+                block = state.editableCells["meta_block"].orEmpty(),
+                month = state.editableCells["meta_month"].orEmpty(),
+                date = state.editableCells["meta_date"].orEmpty(),
+                onCenterNameChange = { viewModel.updateCenterName(it) },
+                onDistrictChange = { viewModel.updateDistrict(it) },
+                onBlockChange = { viewModel.updateBlock(it) },
+                onMonthChange = { viewModel.updateAllMonths(it) },
+                onDateChange = { viewModel.updateSharedDate(it) },
+                modifier = Modifier.padding(horizontal = 14.dp)
+            )
+
+            // 2) Executive KPI Summary Strip (in exact 4-page order: Treatment, Vaccination, Conventional, Sex Sorted)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 14.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                KpiMetricPill(
-                    label = "Treated (M)",
+                ExecutiveKpiCard(
+                    label = "1. उपचार (M)",
                     value = state.kpiSummary.treatedTotalMonth,
                     icon = Icons.Default.MedicalServices,
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    accentColor = MaterialTheme.colorScheme.primary,
+                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
                 )
-                KpiMetricPill(
-                    label = "Sex Sorted AI",
-                    value = state.kpiSummary.sexSortedAiMonth,
-                    icon = Icons.Default.Biotech,
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                )
-                KpiMetricPill(
-                    label = "Conv. AI",
-                    value = state.kpiSummary.conventionalAiMonth,
-                    icon = Icons.Default.Pets,
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                KpiMetricPill(
-                    label = "Vaccination",
+                ExecutiveKpiCard(
+                    label = "2. टीकाकरण",
                     value = state.kpiSummary.vaccinationsMonth,
                     icon = Icons.Default.Vaccines,
-                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                    accentColor = MaterialTheme.colorScheme.tertiary,
+                    containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f)
+                )
+                ExecutiveKpiCard(
+                    label = "3. कन्वेंशनल AI",
+                    value = state.kpiSummary.conventionalAiMonth,
+                    icon = Icons.Default.Pets,
+                    accentColor = MaterialTheme.colorScheme.primary,
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f)
+                )
+                ExecutiveKpiCard(
+                    label = "4. सेक्स सॉर्टेड AI",
+                    value = state.kpiSummary.sexSortedAiMonth,
+                    icon = Icons.Default.Biotech,
+                    accentColor = MaterialTheme.colorScheme.secondary,
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)
+                )
+                ExecutiveKpiCard(
+                    label = "AI शुल्क (₹)",
+                    value = state.kpiSummary.totalFeesDepositedRs,
+                    icon = Icons.Default.CurrencyRupee,
+                    accentColor = MaterialTheme.colorScheme.tertiary,
+                    containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f)
                 )
             }
 
-            // Primary AI Photo Scanner (multi-photo, auto-routes to all 4 proformas)
+            // 3) ONLY ONE Data Entry Option: Photo Capture / Upload (rough notes -> 4 proformas!)
             PhotoScannerCard(
                 photos = state.photos,
                 aiState = state.aiState,
                 statusBanner = state.statusBanner,
                 statusIsError = state.statusIsError,
                 progressText = state.progressText,
+                scanTargetSheet = state.scanTargetSheet,
+                activePageSheet = state.activeSheet,
+                onSelectTargetSheet = { viewModel.selectScanTargetSheet(it) },
                 onPhotosAdded = { viewModel.onPhotosAdded(it) },
                 onPhotoRemoved = { viewModel.onPhotoRemoved(it) },
+                onRotatePhoto = { viewModel.rotatePhoto90(it) },
                 onClearPhotos = { viewModel.clearPhotos() },
                 onAnalyzeClick = { viewModel.analyzePhotosAndFill() },
                 geminiSaved = state.geminiSaved,
                 maskedKey = state.maskedKey,
+                keyVerified = state.keyVerified,
+                verifiedModel = state.verifiedModel,
                 thinkingMode = state.thinkingMode,
                 isTestingKey = state.isTestingKey,
+                serverProxyUrl = state.serverProxyUrl,
+                serverProxyActive = state.serverProxyActive,
+                onSaveProxyUrl = { viewModel.saveServerProxyUrl(it) },
+                onClearProxyUrl = { viewModel.clearServerProxyUrl() },
                 onSaveKey = { viewModel.saveGeminiKey(it) },
                 onClearKey = { viewModel.clearGeminiKey() },
                 onTestKey = { viewModel.testGeminiKey() },
@@ -171,185 +341,205 @@ fun VetMprHomeScreen(viewModel: VetMprViewModel) {
                 modifier = Modifier.padding(horizontal = 14.dp)
             )
 
-            // Voice input (AI-powered when Gemini key is saved)
-            VoiceInputCard(
-                onVoiceText = { viewModel.analyzeVoiceAndFill(it) },
+            // 4) Print / Download / Share / Yearly PDF / Online Portal Bar
+            PrintExportBar(
+                activeSheetTitle = state.activeSheet.shortTitle,
+                onPrintAll = printAll,
+                onDownloadAll = downloadAll,
+                onDownloadCurrent = downloadCurrent,
+                onShareAll = shareAll,
+                onDownloadYearly = downloadYearly,
+                onOpenPortal = { showPortalHub = true },
                 modifier = Modifier.padding(horizontal = 14.dp)
             )
 
-            // Manual typing input (AI-powered when Gemini key is saved)
-            ManualTextCard(
-                onTextAnalyze = { viewModel.analyzeTextAndReview(it) },
-                modifier = Modifier.padding(horizontal = 14.dp)
-            )
-
-            // PDF Export Card (4 Proforma formatted tables + Single sheet PDF)
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp),
-                shape = MaterialTheme.shapes.large
-            ) {
-                Column(
+            // 5) Validation Warning Pill (if any total mismatch / negative balance)
+            if (warningsCount > 0) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                        .padding(horizontal = 14.dp)
                 ) {
-                    Text("Original Proforma PDF (4 Sheets)", style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        "चारों प्रपत्रों की साफ़ टेबल वाली PDF — सही कॉलम और टोटल के साथ। Download / WhatsApp / Email से शेयर करें।",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        OutlinedButton(
-                            onClick = {
-                                try {
-                                    val file = MprPdfExporter.exportAll(ctx, state.computedCells)
-                                    viewModel.archiveCurrentMonth()?.let { msg ->
-                                        viewModel.setStatusMessage(msg, isError = false)
-                                    }
-                                    val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)
-                                    val intent = Intent(Intent.ACTION_SEND).apply {
-                                        type = "application/pdf"
-                                        putExtra(Intent.EXTRA_STREAM, uri)
-                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                    }
-                                    ctx.startActivity(Intent.createChooser(intent, "Share Vet MPR 4-Proforma PDF"))
-                                } catch (e: Exception) {
-                                    viewModel.setStatusMessage("PDF export error: ${e.message}", isError = true)
-                                }
-                            },
+                        Icon(
+                            imageVector = Icons.Default.Warning,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = "$warningsCount टोटल/बैलेंस चेक ज़रूरी है — नीचे संबंधित प्रपत्र जाँचें।",
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                    }
+                }
+            }
+
+            // 5b) Undo banner (restores state before last Photo Apply or Clear in 1 tap!)
+            if (state.canUndo) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color(0xFFFFF8E1),
+                    border = BorderStroke(1.dp, Color(0xFFFFE082)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = state.undoLabel.ifBlank { "पिछला डेटा वापस लाएं" },
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                            color = Color(0xFF795500),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            onClick = { viewModel.undoLastAction() },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            modifier = Modifier.testTag("undo_last_action_button")
                         ) {
-                            Text("All 4 Sheets PDF", maxLines = 1)
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                try {
-                                    val file = MprPdfExporter.exportOne(ctx, state.activeSheet, state.computedCells)
-                                    viewModel.archiveCurrentMonth()?.let { msg ->
-                                        viewModel.setStatusMessage(msg, isError = false)
-                                    }
-                                    val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)
-                                    val intent = Intent(Intent.ACTION_SEND).apply {
-                                        type = "application/pdf"
-                                        putExtra(Intent.EXTRA_STREAM, uri)
-                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                    }
-                                    ctx.startActivity(Intent.createChooser(intent, "Share ${state.activeSheet.shortTitle} PDF"))
-                                } catch (e: Exception) {
-                                    viewModel.setStatusMessage("PDF export error: ${e.message}", isError = true)
-                                }
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("This Sheet PDF", maxLines = 1)
+                            Icon(
+                                imageVector = Icons.Default.Undo,
+                                contentDescription = "Undo",
+                                tint = Color(0xFFB45309),
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "वापस लाएं",
+                                color = Color(0xFFB45309),
+                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.labelMedium
+                            )
                         }
                     }
                 }
             }
 
-
-            // Month archive + yearly cumulative (v1.6)
-            Card(
+            // 6) Active Official Proforma Header Strip + Visible Clear Button
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 14.dp),
-                shape = MaterialTheme.shapes.large
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
-                    Text("📁 Month Archive — साल भर का रिकॉर्ड", style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        "PDF निकालते ही उस माह का डेटा अपने-आप यहाँ सेव हो जाता है। Yearly PDF में अप्रैल–मार्च का कुल जोड़ अलग फॉर्मेट में मिलेगा।",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    Box(
+                        modifier = Modifier
+                            .size(width = 4.dp, height = 16.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(MaterialTheme.colorScheme.primary)
                     )
-                    if (state.archiveRecords.isEmpty()) {
+                    Text(
+                        text = "${state.activeSheet.shortTitle} • ${state.activeSheet.hindiHint}",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                val filled = state.sheetFilledCounts[state.activeSheet] ?: 0
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = if (filled > 0) {
+                            MaterialTheme.colorScheme.tertiaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant
+                        }
+                    ) {
                         Text(
-                            "अभी कोई माह सेव नहीं है — पहले डेटा भरकर PDF निकालें।",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    } else {
-                        state.archiveRecords.forEach { record ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    "${record.month} ${record.financialYear}",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                TextButton(onClick = { viewModel.loadArchivedMonth(record) }) { Text("खोलें") }
-                                TextButton(onClick = { viewModel.deleteArchivedMonth(record) }) {
-                                    Text("हटाएँ", color = MaterialTheme.colorScheme.error)
-                                }
-                            }
-                        }
-                        val latestFy = state.archiveRecords.first().financialYear
-                        val fyRecords = state.archiveRecords.filter { it.financialYear == latestFy }
-                        OutlinedButton(
-                            onClick = {
-                                try {
-                                    val file = MprPdfExporter.exportYearly(ctx, fyRecords)
-                                    val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)
-                                    val intent = Intent(Intent.ACTION_SEND).apply {
-                                        type = "application/pdf"
-                                        putExtra(Intent.EXTRA_STREAM, uri)
-                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                    }
-                                    ctx.startActivity(Intent.createChooser(intent, "Share Yearly Cumulative PDF $latestFy"))
-                                } catch (e: Exception) {
-                                    viewModel.setStatusMessage("Yearly PDF error: ${e.message}", isError = true)
-                                }
+                            text = if (filled > 0) "$filled खाने" else "खाली",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = if (filled > 0) {
+                                MaterialTheme.colorScheme.onTertiaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
                             },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Yearly Cumulative PDF ($latestFy, ${fyRecords.size} माह)")
-                        }
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = { showClearDialog = true },
+                        shape = RoundedCornerShape(20.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f)),
+                        contentPadding = PaddingValues(horizontal = 9.dp, vertical = 2.dp),
+                        modifier = Modifier
+                            .heightIn(min = 32.dp)
+                            .testTag("clear_data_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.DeleteSweep,
+                            contentDescription = "Clear data",
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(3.dp))
+                        Text(
+                            text = "साफ़ करें",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.error,
+                            maxLines = 1
+                        )
                     }
                 }
             }
 
-            // Active sheet
-            when (state.activeSheet) {
-                MprSheet.TREATMENT -> Sheet1TreatmentView(
-                    computedCells = state.computedCells,
-                    aiFilledKeys = state.aiFilledKeys,
-                    onCellChange = { id, v -> viewModel.updateCell(id, v) }
-                )
-                MprSheet.SEX_SORTED -> Sheet2And3BreedingView(
-                    isSexSorted = true,
-                    computedCells = state.computedCells,
-                    aiFilledKeys = state.aiFilledKeys,
-                    onCellChange = { id, v -> viewModel.updateCell(id, v) }
-                )
-                MprSheet.CONVENTIONAL -> Sheet2And3BreedingView(
-                    isSexSorted = false,
-                    computedCells = state.computedCells,
-                    aiFilledKeys = state.aiFilledKeys,
-                    onCellChange = { id, v -> viewModel.updateCell(id, v) }
-                )
-                MprSheet.VACCINATION -> Sheet4VaccinationView(
-                    computedCells = state.computedCells,
-                    aiFilledKeys = state.aiFilledKeys,
-                    onCellChange = { id, v -> viewModel.updateCell(id, v) }
-                )
+            // 7) Active Official Proforma View (clean 14.dp gutters)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp)
+            ) {
+                when (state.activeSheet) {
+                    MprSheet.TREATMENT -> Sheet1TreatmentView(
+                        computedCells = state.computedCells,
+                        aiFilledKeys = state.aiFilledKeys,
+                        onCellChange = { id, v -> viewModel.updateCell(id, v) }
+                    )
+                    MprSheet.SEX_SORTED -> Sheet2And3BreedingView(
+                        isSexSorted = true,
+                        computedCells = state.computedCells,
+                        aiFilledKeys = state.aiFilledKeys,
+                        onCellChange = { id, v -> viewModel.updateCell(id, v) }
+                    )
+                    MprSheet.CONVENTIONAL -> Sheet2And3BreedingView(
+                        isSexSorted = false,
+                        computedCells = state.computedCells,
+                        aiFilledKeys = state.aiFilledKeys,
+                        onCellChange = { id, v -> viewModel.updateCell(id, v) }
+                    )
+                    MprSheet.VACCINATION -> Sheet4VaccinationView(
+                        computedCells = state.computedCells,
+                        aiFilledKeys = state.aiFilledKeys,
+                        onCellChange = { id, v -> viewModel.updateCell(id, v) }
+                    )
+                }
             }
 
-            Spacer(modifier = Modifier.height(80.dp))
+            Spacer(modifier = Modifier.height(28.dp))
         }
     }
 
@@ -367,84 +557,581 @@ fun VetMprHomeScreen(viewModel: VetMprViewModel) {
     }
 
     if (showClearDialog) {
+        val activeSheet = state.activeSheet
         AlertDialog(
             onDismissRequest = { showClearDialog = false },
-            title = { Text("Saara data saaf karein?") },
-            text = { Text("Phone mein saved form ka data mit jayega. Archive mein saved mahine nahi mitege — saal bhar ka record rahega.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.clearAllData()
-                    showClearDialog = false
-                }) {
-                    Text("Haan, saaf karein", color = MaterialTheme.colorScheme.error)
+            shape = RoundedCornerShape(20.dp),
+            title = {
+                Text(
+                    text = "डेटा साफ़ करें (Clear Data)",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "चुनें कि आप क्या साफ़ करना चाहते हैं (गलती होने पर 'वापस लाएं' से फिर वापस आ जाएगा):",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    // Option 1: Active sheet ONLY
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        onClick = {
+                            viewModel.clearActiveSheet()
+                            showClearDialog = false
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("clear_active_sheet_option")
+                    ) {
+                        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                            Text(
+                                text = "सिर्फ़ ${activeSheet.shortTitle} साफ़ करें",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "${activeSheet.hindiHint} के आँकड़े हटेंगे • बाकी 3 प्रपत्र सुरक्षित रहेंगे",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    // Option 2: All 4 sheets (keep Centre details)
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
+                        onClick = {
+                            viewModel.clearAllData()
+                            showClearDialog = false
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("clear_all_sheets_option")
+                    ) {
+                        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                            Text(
+                                text = "चारों प्रपत्रों का डेटा साफ़ करें",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.error
+                            )
+                            Text(
+                                text = "नया महीना शुरू करें • केंद्र नाम, ब्लॉक और ज़िला सुरक्षित रहेंगे",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                        }
+                    }
+                    // Option 3: Full reset including Centre details (API key stays safe!)
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f)),
+                        onClick = {
+                            viewModel.clearAllIncludingCentre()
+                            showClearDialog = false
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("clear_everything_option")
+                    ) {
+                        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                            Text(
+                                text = "सब कुछ साफ़ करें (केंद्र विवरण सहित)",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.error
+                            )
+                            Text(
+                                text = "बिल्कुल खाली नया फॉर्म • आपकी saved API Key सुरक्षित रहेगी",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                        }
+                    }
                 }
             },
+            confirmButton = {},
             dismissButton = {
-                TextButton(onClick = { showClearDialog = false }) { Text("Cancel") }
+                TextButton(onClick = { showClearDialog = false }) { Text("रद्द करें") }
             }
+        )
+    }
+
+    if (showControlCenter) {
+        SystemHubDialog(
+            computedCells = state.computedCells,
+            editableCells = state.editableCells,
+            aiFilledKeys = state.aiFilledKeys,
+            filledCounts = state.sheetFilledCounts,
+            themeMode = themeMode,
+            onThemeModeChange = onThemeModeChange,
+            onJumpToSheet = { viewModel.selectSheet(it) },
+            onSaveArchiveSnapshot = { label -> viewModel.saveArchiveSnapshot(label) },
+            onRestoreArchive = { snap -> viewModel.restoreArchiveSnapshot(snap) },
+            onImportBackupCells = { cells, added -> viewModel.importBackupCells(cells, added) },
+            onStatusToast = { msg, err -> viewModel.setStatusMessage(msg, err) },
+            onDismiss = { showControlCenter = false }
+        )
+    }
+
+    if (showPortalHub) {
+        PortalAutoFillDialog(
+            computedCells = state.computedCells,
+            onStatusToast = { msg, err -> viewModel.setStatusMessage(msg, err) },
+            onDismiss = { showPortalHub = false }
         )
     }
 }
 
 @Composable
-private fun SheetBottomNav(
+private fun BrandTopBar(
+    geminiActive: Boolean,
+    serverProxyActive: Boolean = false,
+    isOnline: Boolean,
+    onControlCenterClick: () -> Unit,
+    onPrintClick: () -> Unit,
+    onClearClick: () -> Unit
+) {
+    Surface(
+        color = Color.Transparent,
+        contentColor = Color.White,
+        shadowElevation = 6.dp
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    brush = androidx.compose.ui.graphics.Brush.linearGradient(
+                        colors = listOf(
+                            com.vetmpr.mpr.ui.theme.BrandGradientStart,
+                            com.vetmpr.mpr.ui.theme.BrandGradientMid,
+                            com.vetmpr.mpr.ui.theme.BrandGradientEnd
+                        )
+                    )
+                )
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(11.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(13.dp),
+                        color = Color.White.copy(alpha = 0.2f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.32f)),
+                        contentColor = Color.White,
+                        modifier = Modifier.size(42.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.MedicalServices,
+                                contentDescription = "Vet MPR Logo",
+                                modifier = Modifier.size(23.dp)
+                            )
+                        }
+                    }
+                    Column {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "Vet MPR",
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    fontWeight = FontWeight.ExtraBold,
+                                    letterSpacing = (-0.2).sp
+                                ),
+                                color = Color.White
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(20.dp),
+                                color = Color.White.copy(alpha = 0.22f),
+                                border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.3f))
+                            ) {
+                                Text(
+                                    text = "2025-26",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(1.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isOnline) Color(0xFF4ADE80) else Color(0xFFFBBF24))
+                            )
+                            Text(
+                                text = when {
+                                    !isOnline -> "Offline Mode • Auto-Save Ready"
+                                    serverProxyActive -> "Online • Server AI (No Key Needed)"
+                                    geminiActive -> "Online • Cloud + Offline AI"
+                                    else -> "Online • Offline AI Ready"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.92f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    IconButton(
+                        onClick = onControlCenterClick,
+                        modifier = Modifier.testTag("control_center_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.VerifiedUser,
+                            contentDescription = "Analytics, Search, Backup & Security",
+                            tint = Color.White
+                        )
+                    }
+                    IconButton(onClick = onPrintClick) {
+                        Icon(
+                            imageVector = Icons.Default.Print,
+                            contentDescription = "Print all 4 proformas",
+                            tint = Color.White
+                        )
+                    }
+                    IconButton(onClick = onClearClick) {
+                        Icon(
+                            imageVector = Icons.Default.DeleteSweep,
+                            contentDescription = "Clear monthly data",
+                            tint = Color.White.copy(alpha = 0.92f)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExecutiveKpiCard(
+    label: String,
+    value: String,
+    icon: ImageVector,
+    accentColor: Color,
+    containerColor: Color
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.2f)),
+        shadowElevation = 3.dp
+    ) {
+        Row(
+            modifier = Modifier.padding(end = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(4.dp)
+                    .height(54.dp)
+                    .background(accentColor)
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Row(
+                modifier = Modifier.padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(11.dp),
+                    color = containerColor,
+                    contentColor = accentColor,
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = label,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+                Column {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = value,
+                        style = TabularTotalTextStyle.copy(fontSize = 16.5.sp, fontWeight = FontWeight.ExtraBold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PrintExportBar(
+    activeSheetTitle: String,
+    onPrintAll: () -> Unit,
+    onDownloadAll: () -> Unit,
+    onDownloadCurrent: () -> Unit,
+    onShareAll: () -> Unit,
+    onDownloadYearly: () -> Unit,
+    onOpenPortal: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "प्रिंट, डाउनलोड व ऑनलाइन पोर्टल",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "हस्ताक्षर व मुहर सहित",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    onClick = onPrintAll,
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 44.dp)
+                ) {
+                    Icon(Icons.Default.Print, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text("प्रिंट", maxLines = 1)
+                }
+                Button(
+                    onClick = onDownloadAll,
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .weight(1.2f)
+                        .heightIn(min = 44.dp)
+                ) {
+                    Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text("डाउनलोड PDF", maxLines = 1)
+                }
+                OutlinedButton(
+                    onClick = onShareAll,
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 44.dp)
+                ) {
+                    Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("शेयर", maxLines = 1)
+                }
+            }
+            OutlinedButton(
+                onClick = onOpenPortal,
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 44.dp)
+                    .testTag("open_portal_autofill_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Language,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "ऑनलाइन पोर्टल पर AI से डेटा भरें",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(
+                    onClick = onDownloadYearly,
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                ) {
+                    Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(14.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("वार्षिक PDF (Apr–Mar)", style = MaterialTheme.typography.labelSmall)
+                }
+                TextButton(
+                    onClick = onDownloadCurrent,
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                ) {
+                    Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(14.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("सिर्फ़ $activeSheetTitle डाउनलोड", style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfessionalBottomNav(
     activeSheet: MprSheet,
+    isArchiveSelected: Boolean = false,
     filledCounts: Map<MprSheet, Int>,
-    onSelect: (MprSheet) -> Unit
+    archiveCount: Int = 0,
+    onSelect: (MprSheet) -> Unit,
+    onSelectArchive: () -> Unit = {}
 ) {
     val tabs = listOf(
-        SheetTab(MprSheet.TREATMENT, Icons.Default.MedicalServices),
-        SheetTab(MprSheet.SEX_SORTED, Icons.Default.Biotech),
-        SheetTab(MprSheet.CONVENTIONAL, Icons.Default.Pets),
-        SheetTab(MprSheet.VACCINATION, Icons.Default.Vaccines)
+        SheetTab(MprSheet.TREATMENT, "उपचार", Icons.Default.MedicalServices),
+        SheetTab(MprSheet.VACCINATION, "टीकाकरण", Icons.Default.Vaccines),
+        SheetTab(MprSheet.CONVENTIONAL, "कन्वेंशन", Icons.Default.Pets),
+        SheetTab(MprSheet.SEX_SORTED, "सेक्स सॉर्ट", Icons.Default.Biotech)
     )
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 6.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.SpaceAround,
-        verticalAlignment = Alignment.CenterVertically
+    NavigationBar(
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 8.dp
     ) {
         tabs.forEach { tab ->
-            val selected = tab.sheet == activeSheet
+            val selected = !isArchiveSelected && tab.sheet == activeSheet
             val count = filledCounts[tab.sheet] ?: 0
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                IconButton(
-                    onClick = { onSelect(tab.sheet) },
-                    modifier = Modifier.testTag("sheet_tab_${tab.sheet.index}")
-                ) {
+            NavigationBarItem(
+                selected = selected,
+                onClick = { onSelect(tab.sheet) },
+                modifier = Modifier.testTag("sheet_tab_${tab.sheet.index}"),
+                icon = {
                     if (count > 0) {
                         BadgedBox(
                             badge = {
                                 Badge(
-                                    containerColor = if (selected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary
+                                    containerColor = if (selected) {
+                                        MaterialTheme.colorScheme.tertiary
+                                    } else {
+                                        MaterialTheme.colorScheme.secondary
+                                    }
                                 ) {
                                     Text(if (count > 99) "99+" else count.toString())
                                 }
                             }
                         ) {
-                            Icon(
-                                imageVector = tab.icon,
-                                contentDescription = tab.sheet.shortTitle,
-                                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Icon(imageVector = tab.icon, contentDescription = tab.navLabel)
                         }
                     } else {
-                        Icon(
-                            imageVector = tab.icon,
-                            contentDescription = tab.sheet.shortTitle,
-                            tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Icon(imageVector = tab.icon, contentDescription = tab.navLabel)
                     }
-                }
-                Text(
-                    text = tab.sheet.shortTitle,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
-                    ),
-                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                label = {
+                    Text(
+                        text = tab.navLabel,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.5.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
+                colors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-            }
+            )
         }
+        // 5th Tab: Saved Monthly MPR Archive (Date / Month Lookup!)
+        NavigationBarItem(
+            selected = isArchiveSelected,
+            onClick = onSelectArchive,
+            modifier = Modifier.testTag("archive_tab"),
+            icon = {
+                if (archiveCount > 0) {
+                    BadgedBox(
+                        badge = {
+                            Badge(
+                                containerColor = if (isArchiveSelected) {
+                                    MaterialTheme.colorScheme.tertiary
+                                } else {
+                                    MaterialTheme.colorScheme.primary
+                                }
+                            ) {
+                                Text(if (archiveCount > 99) "99+" else archiveCount.toString())
+                            }
+                        }
+                    ) {
+                        Icon(imageVector = Icons.Default.CalendarMonth, contentDescription = "रिकॉर्ड")
+                    }
+                } else {
+                    Icon(imageVector = Icons.Default.CalendarMonth, contentDescription = "रिकॉर्ड")
+                }
+            },
+            label = {
+                Text(
+                    text = "रिकॉर्ड",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 10.5.sp,
+                        fontWeight = if (isArchiveSelected) FontWeight.Bold else FontWeight.Medium
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            },
+            colors = NavigationBarItemDefaults.colors(
+                selectedIconColor = MaterialTheme.colorScheme.primary,
+                selectedTextColor = MaterialTheme.colorScheme.primary,
+                indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        )
     }
 }

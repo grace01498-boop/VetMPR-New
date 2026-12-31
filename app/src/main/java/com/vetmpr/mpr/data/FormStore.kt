@@ -39,7 +39,7 @@ object FormStore {
                 .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .edit()
                 .putString(KEY, obj.toString())
-                .apply()
+                .commit()
         } catch (_: Exception) {
             // Persistence is best-effort; the in-memory form keeps working.
         }
@@ -50,6 +50,6 @@ object FormStore {
             .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
             .remove(KEY)
-            .apply()
+            .commit()
     }
 }

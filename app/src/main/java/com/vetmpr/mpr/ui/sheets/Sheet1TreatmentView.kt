@@ -81,9 +81,14 @@ fun Sheet1TreatmentView(
         ) {
             Column(modifier = Modifier.padding(14.dp)) {
                 Text(
-                    text = "Sheet 1: Health Activities — Treatment (2025-26)",
+                    text = "प्रपत्र 1: उपचार (Health Activities — Treatment)",
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = "सफ़ेद खाने: भरें • हरे खाने: फोटो से भरे • नीले/ग्रे खाने: अपने-आप टोटल",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 Row(
@@ -91,14 +96,14 @@ fun Sheet1TreatmentView(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     MonthPickerField(
-                        label = "Month",
+                        label = "माह (Month)",
                         value = computedCells["s1_month"].orEmpty(),
                         onValueChange = { onCellChange("s1_month", it) },
                         testTagName = "s1_month_input",
                         modifier = Modifier.weight(1f)
                     )
                     DatePickerField(
-                        label = "DN / Date",
+                        label = "दिनांक (Date)",
                         value = computedCells["s1_date"].orEmpty(),
                         onValueChange = { onCellChange("s1_date", it) },
                         testTagName = "s1_date_input",
@@ -111,8 +116,8 @@ fun Sheet1TreatmentView(
         // SECTION 1: VETERINARY INSTITUTIONS
         SectionAccordionCard(
             sectionNumber = "1",
-            title = "Animals Treated in Veterinary Institutions (Species Wise)",
-            subtitle = "Treatment, Dosing, Dusting & Farmers Benefitted",
+            title = "संस्था में उपचारित पशु (Institutions — Species Wise)",
+            subtitle = "उपचार, डोजिंग, डस्टिंग और लाभान्वित पशुपालक (SC/ST/OTH)",
             summaryBadge = "Total: ${computedCells["s1_t1_c12"].orEmpty().ifEmpty { "0" }}",
             expanded = sec1Open,
             onToggle = { sec1Open = !sec1Open }

@@ -69,29 +69,30 @@ fun SectionAccordionCard(
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(onClick = onToggle)
-                    .heightIn(min = 56.dp)
+                    .heightIn(min = 58.dp)
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    shadowElevation = 1.dp
                 ) {
                     Text(
                         text = sectionNumber,
-                        style = MaterialTheme.typography.labelLarge,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
                     )
                 }
                 Spacer(modifier = Modifier.width(10.dp))
@@ -242,12 +243,18 @@ fun LedgerCellInput(
     }
     val style = if (readOnly) TabularTotalTextStyle else TabularCellTextStyle
 
+    val cellBorderColor = when {
+        isAiFilled && !readOnly && !dark -> com.vetmpr.mpr.ui.theme.AiFilledCellBorderLight
+        else -> MaterialTheme.colorScheme.outline
+    }
+    val cellBorderWidth = if (isAiFilled && !readOnly) 1.dp else 0.6.dp
+
     Box(
         modifier = Modifier
             .width(width)
             .height(height)
             .background(bgColor)
-            .border(0.6.dp, MaterialTheme.colorScheme.outline)
+            .border(cellBorderWidth, cellBorderColor)
             .padding(horizontal = 4.dp),
         contentAlignment = Alignment.Center
     ) {

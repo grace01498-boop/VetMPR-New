@@ -34,10 +34,24 @@ object MprCalculator {
 
     fun parseNumber(raw: String?): Double {
         if (raw.isNullOrBlank()) return 0.0
-        return normalizeDigits(raw.trim())
+        val cleaned = normalizeDigits(raw.trim())
+            .replace("₹", "")
+            .replace(Regex("(?i)rs\\.?"), "")
+            .replace("/-", "")
             .replace(",", "")
             .replace(" ", "")
-            .toDoubleOrNull() ?: 0.0
+        if (cleaned.isEmpty()) return 0.0
+        if (cleaned.contains("+")) {
+            val parts = cleaned.split("+").filter { it.isNotEmpty() }
+            if (parts.isEmpty()) return 0.0
+            var total = 0.0
+            for (p in parts) {
+                val v = p.toDoubleOrNull() ?: return 0.0
+                total += v
+            }
+            return total
+        }
+        return cleaned.toDoubleOrNull() ?: 0.0
     }
 
     fun normalizeCellInput(input: String): String = normalizeDigits(input).trim()

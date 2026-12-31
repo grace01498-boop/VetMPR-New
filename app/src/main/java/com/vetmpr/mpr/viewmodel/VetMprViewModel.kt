@@ -6,13 +6,18 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.vetmpr.mpr.data.AiThinkingMode
+import com.vetmpr.mpr.data.ArchiveBackupStore
+import com.vetmpr.mpr.data.ArchivedMonth
+import com.vetmpr.mpr.data.AuditCategory
+import com.vetmpr.mpr.data.AuditLogStore
 import com.vetmpr.mpr.data.FormStore
 import com.vetmpr.mpr.data.GeminiKeyStore
 import com.vetmpr.mpr.data.GeminiPhotoReader
 import com.vetmpr.mpr.data.MprArchiveStore
-import com.vetmpr.mpr.domain.MprMonthRecord
+import com.vetmpr.mpr.data.OfflineImagePreprocessor
 import com.vetmpr.mpr.data.RegisterAiExtractor
 import com.vetmpr.mpr.domain.MprCalculator
+import com.vetmpr.mpr.domain.MprMonthRecord
 import com.vetmpr.mpr.model.AiExtractionState
 import com.vetmpr.mpr.model.CapturedRegisterPhoto
 import com.vetmpr.mpr.model.MprFieldLabels
@@ -35,11 +40,14 @@ data class PendingReview(
     val recognizedText: String,
     val proposedCells: Map<String, String>,
     val detectedSheet: String,
-    val mergeMode: MergeMode = MergeMode.REPLACE
+    val mergeMode: MergeMode = MergeMode.REPLACE,
+    val ocrTotals: Map<String, String> = emptyMap(),
+    val lowConfidenceKeys: Set<String> = emptySet()
 )
 
 data class VetMprUiState(
     val activeSheet: MprSheet = MprSheet.TREATMENT,
+    val scanTargetSheet: MprSheet? = null, // null = Auto Detect across all 4 proformas
     val pendingReview: PendingReview? = null,
     val editableCells: Map<String, String> = MprCalculator.defaultInitialCells,
     val computedCells: Map<String, String> = MprCalculator.recalculate(MprCalculator.defaultInitialCells),
@@ -49,13 +57,19 @@ data class VetMprUiState(
     val photos: List<CapturedRegisterPhoto> = emptyList(),
     val aiState: AiExtractionState = AiExtractionState.Idle,
     val progressText: String = "",
-    val statusBanner: String = "फोटो चुनें या कैमरा से खींचें, फिर \"फोटो से शीट भरें\" दबाएं — डेटा चारों प्रपत्रों में अपने-आप राउट होगा।",
+    val statusBanner: String = "रफ लिखे हुए पेज या रजिस्टर की फोटो खींचें / चुनें — डेटा चारों प्रपत्रों में अपने-आप भर जाएगा।",
     val statusIsError: Boolean = false,
     val geminiSaved: Boolean = false,
     val maskedKey: String = "",
+    val keyVerified: Boolean = false,
+    val verifiedModel: String = "",
     val thinkingMode: AiThinkingMode = AiThinkingMode.BALANCED,
     val isTestingKey: Boolean = false,
-    val archiveRecords: List<MprMonthRecord> = emptyList()
+    val serverProxyUrl: String = "",
+    val serverProxyActive: Boolean = false,
+    val archivedRecords: List<MprMonthRecord> = emptyList(),
+    val canUndo: Boolean = false,
+    val undoLabel: String = ""
 )
 
 class VetMprViewModel(
@@ -63,13 +77,21 @@ class VetMprViewModel(
     private val aiExtractor: RegisterAiExtractor
 ) : ViewModel() {
 
+    private var undoSnapshot: Pair<Map<String, String>, Set<String>>? = null
+
+    private val initialKey = GeminiKeyStore.load(appContext)
+    private val initialProxy = GeminiKeyStore.loadProxyUrl(appContext)
     private val _uiState = MutableStateFlow(
         VetMprUiState(
-            geminiSaved = GeminiKeyStore.load(appContext).isNotEmpty(),
-            maskedKey = GeminiKeyStore.maskedPreview(GeminiKeyStore.load(appContext)),
+            geminiSaved = initialKey.isNotEmpty(),
+            maskedKey = GeminiKeyStore.maskedPreview(initialKey),
+            keyVerified = GeminiKeyStore.isVerified(appContext),
+            verifiedModel = GeminiKeyStore.verifiedModel(appContext),
             thinkingMode = GeminiKeyStore.loadMode(appContext),
-            sheetFilledCounts = computeSheetCounts(MprCalculator.defaultInitialCells),
-            archiveRecords = MprArchiveStore.list(appContext)
+            serverProxyUrl = initialProxy,
+            serverProxyActive = initialProxy.isNotEmpty(),
+            archivedRecords = MprArchiveStore.list(appContext),
+            sheetFilledCounts = computeSheetCounts(MprCalculator.defaultInitialCells)
         )
     )
     val uiState: StateFlow<VetMprUiState> = _uiState.asStateFlow()
@@ -79,11 +101,23 @@ class VetMprViewModel(
         if (!saved.isNullOrEmpty()) {
             val merged = MprCalculator.defaultInitialCells.toMutableMap()
             merged.putAll(saved)
+            // Backfill shared meta fields if older saved data exists
+            if (merged["meta_district"].isNullOrBlank()) {
+                val d = merged["s4_dist"].orEmpty().ifBlank { merged["s2_district"].orEmpty() }.ifBlank { merged["s3_district"].orEmpty() }
+                if (d.isNotBlank()) merged["meta_district"] = d
+            }
+            if (merged["meta_center"].isNullOrBlank()) {
+                val c = merged["s1_t1_lbl"].orEmpty().ifBlank { merged["s2_office"].orEmpty() }.ifBlank { merged["s3_office"].orEmpty() }
+                if (c.isNotBlank()) merged["meta_center"] = c
+            }
+            // Ensure current loaded month is also indexed in the monthly archive
+            MprArchiveStore.saveCurrentMonth(appContext, merged)
             val computed = MprCalculator.recalculate(merged)
             _uiState.update {
                 it.copy(
                     editableCells = merged,
                     computedCells = computed,
+                    archivedRecords = MprArchiveStore.list(appContext),
                     sheetFilledCounts = computeSheetCounts(merged),
                     kpiSummary = MprCalculator.computeKpiSummary(computed)
                 )
@@ -95,12 +129,63 @@ class VetMprViewModel(
         _uiState.update { it.copy(activeSheet = sheet) }
     }
 
-    fun updateCell(cellId: String, rawValue: String) {
-        if (MprCalculator.isReadOnlyId(cellId)) return
+    fun selectScanTargetSheet(sheet: MprSheet?) {
+        _uiState.update {
+            it.copy(
+                scanTargetSheet = sheet,
+                statusBanner = if (sheet == null) {
+                    "Scan mode: Auto Detect (चारों प्रपत्र अपने-आप पहचानेंगे)"
+                } else {
+                    "Scan target: ${sheet.shortTitle} (${sheet.hindiHint})"
+                },
+                statusIsError = false
+            )
+        }
+    }
+
+    // ==================== SHARED CENTRE PROFILE (SYNCS ALL 4 SHEETS) ====================
+
+    fun updateCenterName(value: String) = updateSyncedMeta(
+        primaryKey = "meta_center",
+        value = value,
+        mirrorKeys = listOf("s1_t1_lbl", "s2_office", "s3_office")
+    )
+
+    fun updateDistrict(value: String) = updateSyncedMeta(
+        primaryKey = "meta_district",
+        value = value,
+        mirrorKeys = listOf("s2_district", "s3_district", "s4_dist")
+    )
+
+    fun updateBlock(value: String) = updateSyncedMeta(
+        primaryKey = "meta_block",
+        value = value,
+        mirrorKeys = emptyList()
+    )
+
+    fun updateAllMonths(month: String) = updateSyncedMeta(
+        primaryKey = "meta_month",
+        value = month,
+        mirrorKeys = listOf("s1_month", "s2_month", "s3_month", "s4_month")
+    )
+
+    fun updateSharedDate(date: String) = updateSyncedMeta(
+        primaryKey = "meta_date",
+        value = date,
+        mirrorKeys = listOf("s1_date")
+    )
+
+    private fun updateSyncedMeta(primaryKey: String, value: String, mirrorKeys: List<String>) {
         _uiState.update { state ->
             val merged = state.editableCells.toMutableMap()
-            val cleanedValue = MprCalculator.normalizeDigits(rawValue).trim()
-            if (cleanedValue.isEmpty()) merged.remove(cellId) else merged[cellId] = cleanedValue
+            val cleaned = value.trim()
+            if (cleaned.isEmpty()) {
+                merged.remove(primaryKey)
+                mirrorKeys.forEach { merged.remove(it) }
+            } else {
+                merged[primaryKey] = cleaned
+                mirrorKeys.forEach { merged[it] = cleaned }
+            }
             val computed = MprCalculator.recalculate(merged)
             FormStore.save(appContext, merged)
             state.copy(
@@ -112,20 +197,98 @@ class VetMprViewModel(
         }
     }
 
+    fun updateCell(cellId: String, rawValue: String) {
+        if (MprCalculator.isReadOnlyId(cellId)) return
+        _uiState.update { state ->
+            val merged = state.editableCells.toMutableMap()
+            val cleanedValue = MprCalculator.normalizeDigits(rawValue).trim()
+            if (cleanedValue.isEmpty()) merged.remove(cellId) else merged[cellId] = cleanedValue
+            // Keep shared meta mirror in sync when edited from individual sheet header
+            when (cellId) {
+                "s1_t1_lbl", "s2_office", "s3_office" -> {
+                    if (cleanedValue.isNotEmpty()) merged["meta_center"] = cleanedValue
+                }
+                "s2_district", "s3_district", "s4_dist" -> {
+                    if (cleanedValue.isNotEmpty()) merged["meta_district"] = cleanedValue
+                }
+                "s1_month", "s2_month", "s3_month", "s4_month" -> {
+                    if (cleanedValue.isNotEmpty()) merged["meta_month"] = cleanedValue
+                }
+                "s1_date" -> {
+                    if (cleanedValue.isNotEmpty()) merged["meta_date"] = cleanedValue
+                }
+            }
+            val computed = MprCalculator.recalculate(merged)
+            FormStore.save(appContext, merged)
+            MprArchiveStore.saveCurrentMonth(appContext, merged)
+            val updatedAiKeys = if (cleanedValue.isEmpty()) state.aiFilledKeys - cellId else state.aiFilledKeys
+            state.copy(
+                editableCells = merged,
+                computedCells = computed,
+                aiFilledKeys = updatedAiKeys,
+                archivedRecords = MprArchiveStore.list(appContext),
+                sheetFilledCounts = computeSheetCounts(merged),
+                kpiSummary = MprCalculator.computeKpiSummary(computed)
+            )
+        }
+    }
+
+    // ==================== ONE-TIME CLOUD AI KEY (SAVES PERMANENTLY) ====================
+
     fun saveGeminiKey(key: String) {
-        val trimmed = key.trim()
-        GeminiKeyStore.save(appContext, trimmed)
-        val saved = trimmed.isNotEmpty()
+        val clean = GeminiKeyStore.save(appContext, key)
+        if (clean.isEmpty()) {
+            _uiState.update {
+                it.copy(
+                    geminiSaved = false,
+                    maskedKey = "",
+                    keyVerified = false,
+                    verifiedModel = "",
+                    isTestingKey = false,
+                    statusBanner = "API Key खाली है — कृपया Google AI Studio से Key कॉपी करके पेस्ट करें।",
+                    statusIsError = true
+                )
+            }
+            return
+        }
+        val masked = GeminiKeyStore.maskedPreview(clean)
         _uiState.update {
             it.copy(
-                geminiSaved = saved,
-                maskedKey = GeminiKeyStore.maskedPreview(trimmed),
-                statusBanner = if (saved) {
-                    "✅ Gemini API Key saved (${GeminiKeyStore.maskedPreview(trimmed)}) — ab photo, voice aur text seedha Gemini 3.8 AI se padhe jayenge!"
-                } else {
-                    "Key khaali hai — offline OCR reader (Hindi + English) chalega."
-                },
+                geminiSaved = true,
+                maskedKey = masked,
+                keyVerified = false,
+                verifiedModel = "",
+                isTestingKey = true,
+                statusBanner = "Key स्थायी रूप से सेव हो गई ($masked) — ऑटो-वेरिफाई हो रहा है...",
                 statusIsError = false
+            )
+        }
+        // Auto-verify right away in the same tap; NEVER clear the saved key on network errors.
+        viewModelScope.launch {
+            val result = GeminiPhotoReader.testApiKey(clean)
+            result.fold(
+                onSuccess = { modelUsed ->
+                    GeminiKeyStore.markVerified(appContext, modelUsed)
+                    _uiState.update {
+                        it.copy(
+                            isTestingKey = false,
+                            keyVerified = true,
+                            verifiedModel = modelUsed,
+                            statusBanner = "✅ AI चालू हो गया ($modelUsed • $masked) — अब बार-बार Key डालने की ज़रूरत नहीं!",
+                            statusIsError = false
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(
+                            isTestingKey = false,
+                            keyVerified = false,
+                            statusBanner = "Key सेव है ($masked), पर अभी वेरिफाई नहीं हुई: ${err.message}",
+                            statusIsError = true
+                        )
+                    }
+                }
             )
         }
     }
@@ -136,7 +299,77 @@ class VetMprViewModel(
             it.copy(
                 geminiSaved = false,
                 maskedKey = "",
-                statusBanner = "Gemini Key hata di gayi. Ab offline OCR (Hindi + English) chalega.",
+                keyVerified = false,
+                verifiedModel = "",
+                isTestingKey = false,
+                statusBanner = "Cloud AI Key हटा दी गई। Server AI URL या नई Key सेव करें, या Offline Table AI इस्तेमाल करें।",
+                statusIsError = false
+            )
+        }
+    }
+
+    fun saveServerProxyUrl(url: String) {
+        val clean = GeminiKeyStore.saveProxyUrl(appContext, url)
+        if (clean.isEmpty()) {
+            _uiState.update {
+                it.copy(
+                    serverProxyUrl = "",
+                    serverProxyActive = false,
+                    statusBanner = "सही https:// Server URL डालें (उदाहरण: https://vetmpr-ai-proxy-xxx.a.run.app)।",
+                    statusIsError = true
+                )
+            }
+            return
+        }
+        _uiState.update {
+            it.copy(
+                serverProxyUrl = clean,
+                serverProxyActive = true,
+                isTestingKey = true,
+                statusBanner = "Server AI URL सेव हो गया — कनेक्शन जाँचा जा रहा है...",
+                statusIsError = false
+            )
+        }
+        viewModelScope.launch {
+            val res = GeminiPhotoReader.testProxy(clean)
+            res.fold(
+                onSuccess = { label ->
+                    _uiState.update {
+                        it.copy(
+                            isTestingKey = false,
+                            keyVerified = true,
+                            verifiedModel = label,
+                            statusBanner = "✅ $label चालू है — अब फोन में कभी API Key डालने की ज़रूरत नहीं!",
+                            statusIsError = false
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(
+                            isTestingKey = false,
+                            keyVerified = false,
+                            statusBanner = "Server URL सेव है, पर जाँच असफल: ${err.message}",
+                            statusIsError = true
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun clearServerProxyUrl() {
+        GeminiKeyStore.clearProxyUrl(appContext)
+        val defaultProxy = GeminiKeyStore.loadProxyUrl(appContext)
+        _uiState.update {
+            it.copy(
+                serverProxyUrl = defaultProxy,
+                serverProxyActive = defaultProxy.isNotEmpty(),
+                statusBanner = if (defaultProxy.isNotEmpty()) {
+                    "कस्टम URL हटाया गया — डिफ़ॉल्ट Server AI फिर सक्रिय।"
+                } else {
+                    "Server AI URL हटाया गया।"
+                },
                 statusIsError = false
             )
         }
@@ -147,7 +380,7 @@ class VetMprViewModel(
         _uiState.update {
             it.copy(
                 thinkingMode = mode,
-                statusBanner = "AI Mode set: ${mode.label}",
+                statusBanner = "Cloud AI Mode set: ${mode.label}",
                 statusIsError = false
             )
         }
@@ -157,25 +390,29 @@ class VetMprViewModel(
         val key = GeminiKeyStore.load(appContext)
         if (key.isEmpty()) {
             _uiState.update {
-                it.copy(statusBanner = "Pehle Gemini API key paste karke Save karein.", statusIsError = true)
+                it.copy(statusBanner = "पहले Google AI API Key पेस्ट करके Save & Activate दबाएं।", statusIsError = true)
             }
             return
         }
+        val masked = GeminiKeyStore.maskedPreview(key)
         viewModelScope.launch {
             _uiState.update {
                 it.copy(
                     isTestingKey = true,
-                    statusBanner = "Gemini API key verify ki ja rahi hai...",
+                    statusBanner = "AI Key ($masked) वेरिफाई की जा रही है...",
                     statusIsError = false
                 )
             }
             val result = GeminiPhotoReader.testApiKey(key)
             result.fold(
                 onSuccess = { modelUsed ->
+                    GeminiKeyStore.markVerified(appContext, modelUsed)
                     _uiState.update {
                         it.copy(
                             isTestingKey = false,
-                            statusBanner = "✅ Key bilkul sahi hai! Connected model: $modelUsed",
+                            keyVerified = true,
+                            verifiedModel = modelUsed,
+                            statusBanner = "✅ Key वेरिफाइड है! Connected model: $modelUsed ($masked)",
                             statusIsError = false
                         )
                     }
@@ -184,7 +421,8 @@ class VetMprViewModel(
                     _uiState.update {
                         it.copy(
                             isTestingKey = false,
-                            statusBanner = "❌ Key test fail: ${err.message}",
+                            keyVerified = false,
+                            statusBanner = "⚠ Key सेव है ($masked), जाँच असफल: ${err.message}",
                             statusIsError = true
                         )
                     }
@@ -196,6 +434,8 @@ class VetMprViewModel(
     fun setStatusMessage(message: String, isError: Boolean) {
         _uiState.update { it.copy(statusBanner = message, statusIsError = isError) }
     }
+
+    // ==================== SINGLE ENTRY: PHOTO CAPTURE & UPLOAD ====================
 
     fun onPhotosAdded(bitmaps: List<Bitmap>) {
         if (bitmaps.isEmpty()) return
@@ -216,6 +456,19 @@ class VetMprViewModel(
         }
     }
 
+    fun rotatePhoto90(photoId: String) {
+        _uiState.update { state ->
+            val updated = state.photos.map { p ->
+                if (p.id == photoId) p.copy(bitmap = OfflineImagePreprocessor.rotate(p.bitmap, 90f)) else p
+            }
+            state.copy(
+                photos = updated,
+                statusBanner = "फोटो 90° घुमा दी गई।",
+                statusIsError = false
+            )
+        }
+    }
+
     fun onPhotoRemoved(photoId: String) {
         _uiState.update { state ->
             val remaining = state.photos.filterNot { it.id == photoId }
@@ -227,7 +480,7 @@ class VetMprViewModel(
         _uiState.update {
             it.copy(
                 photos = emptyList(),
-                statusBanner = "Photos hata diye gaye. Naye photo chunein.",
+                statusBanner = "Photos hata diye gaye. Naye photo kheenchein ya chunein.",
                 statusIsError = false
             )
         }
@@ -238,8 +491,8 @@ class VetMprViewModel(
         if (currentPhotos.isEmpty()) {
             _uiState.update {
                 it.copy(
-                    aiState = AiExtractionState.Error("Pehle photo chunein ya camera se photo kheenchein."),
-                    statusBanner = "Pehle photo chunein ya camera se photo kheenchein.",
+                    aiState = AiExtractionState.Error("Pehle photo kheenchein ya gallery se chunein."),
+                    statusBanner = "Pehle photo kheenchein ya gallery se chunein.",
                     statusIsError = true
                 )
             }
@@ -248,16 +501,24 @@ class VetMprViewModel(
 
         viewModelScope.launch {
             val apiKey = GeminiKeyStore.load(appContext)
+            val proxyUrl = GeminiKeyStore.loadProxyUrl(appContext)
+            val hasCloud = proxyUrl.isNotEmpty() || apiKey.isNotEmpty()
             val mode = _uiState.value.thinkingMode
+            val target = _uiState.value.scanTargetSheet
+            val progressPrefix = when {
+                proxyUrl.isNotEmpty() -> "Server AI"
+                apiKey.isNotEmpty() -> "Cloud AI"
+                else -> "Offline Table AI"
+            }
             _uiState.update {
                 it.copy(
                     aiState = AiExtractionState.Extracting(currentPhotos.size),
-                    progressText = if (apiKey.isNotEmpty()) {
-                        "Gemini AI: फ़ोटो 1/${currentPhotos.size}..."
+                    progressText = "$progressPrefix: फ़ोटो 1/${currentPhotos.size}...",
+                    statusBanner = if (hasCloud) {
+                        "${currentPhotos.size} फोटो AI से पढ़ी जा रही हैं और चारों प्रपत्रों के टोटल चेक हो रहे हैं..."
                     } else {
-                        "Offline OCR: फ़ोटो 1/${currentPhotos.size}..."
+                        "${currentPhotos.size} फोटो साफ/सीधी करके पढ़ी जा रही हैं और चारों प्रपत्रों के टोटल चेक हो रहे हैं..."
                     },
-                    statusBanner = "${currentPhotos.size} फोटो पढ़ी जा रही हैं और चारों प्रपत्रों के सही खानों में डेटा तैयार हो रहा है...",
                     statusIsError = false
                 )
             }
@@ -266,83 +527,40 @@ class VetMprViewModel(
                 photos = currentPhotos.map { it.bitmap },
                 apiKey = apiKey,
                 thinkingMode = mode,
+                targetSheet = target,
+                proxyUrl = proxyUrl,
                 onProgress = { curr, total ->
                     _uiState.update { st ->
-                        st.copy(
-                            progressText = if (apiKey.isNotEmpty()) {
-                                "Gemini AI: फ़ोटो $curr/$total..."
-                            } else {
-                                "Offline OCR: फ़ोटो $curr/$total..."
-                            }
-                        )
+                        st.copy(progressText = "$progressPrefix: फ़ोटो $curr/$total...")
                     }
                 }
             )
             result.fold(
-                onSuccess = { output -> applyExtraction(output.extractedCells, output.detectedSheet, output.recognizedText) },
+                onSuccess = { output ->
+                    applyExtraction(
+                        extractedCells = output.extractedCells,
+                        detectedSheet = output.detectedSheet,
+                        recognizedText = output.recognizedText,
+                        ocrTotals = output.ocrTotals,
+                        lowConfidenceKeys = output.lowConfidenceKeys
+                    )
+                },
                 onFailure = { err -> applyFailure(err) }
             )
         }
     }
 
-    fun analyzeTextAndReview(text: String) {
-        if (text.trim().isEmpty()) {
-            _uiState.update { it.copy(statusBanner = "Pehle kuch likhein ya paste karein.", statusIsError = true) }
-            return
-        }
-        viewModelScope.launch {
-            val apiKey = GeminiKeyStore.load(appContext)
-            _uiState.update {
-                it.copy(
-                    aiState = AiExtractionState.Extracting(0),
-                    progressText = if (apiKey.isNotEmpty()) "Gemini AI text padh raha hai..." else "Text padha ja raha hai...",
-                    statusBanner = "Likha text padha ja raha hai aur sahi proforma mein Review banaya ja raha hai...",
-                    statusIsError = false
-                )
-            }
-            val result = aiExtractor.extractFromTextSmart(text, apiKey)
-            result.fold(
-                onSuccess = { out -> applyExtraction(out.extractedCells, out.detectedSheet, out.recognizedText) },
-                onFailure = { e -> applyFailure(e) }
-            )
-        }
-    }
-
-    fun analyzeVoiceAndFill(transcript: String) {
-        if (transcript.trim().isEmpty()) {
-            _uiState.update {
-                it.copy(
-                    statusBanner = "Pehle mic dabakar kuch bole, phir \"बोलकर सही शीट में भरें\" दबाएं।",
-                    statusIsError = true
-                )
-            }
-            return
-        }
-
-        viewModelScope.launch {
-            val apiKey = GeminiKeyStore.load(appContext)
-            _uiState.update {
-                it.copy(
-                    aiState = AiExtractionState.Extracting(0),
-                    progressText = if (apiKey.isNotEmpty()) "Gemini AI voice padh raha hai..." else "Voice padhi ja rahi hai...",
-                    statusBanner = "Boli hui baat padhi ja rahi hai aur sahi sheet mein data banaya ja raha hai...",
-                    statusIsError = false
-                )
-            }
-
-            val result = aiExtractor.extractFromTextSmart(transcript, apiKey)
-            result.fold(
-                onSuccess = { output -> applyExtraction(output.extractedCells, output.detectedSheet, output.recognizedText) },
-                onFailure = { err -> applyFailure(err) }
-            )
-        }
-    }
-
-    private fun applyExtraction(extractedCells: Map<String, String>, detectedSheet: String, recognizedText: String = "") {
+    private fun applyExtraction(
+        extractedCells: Map<String, String>,
+        detectedSheet: String,
+        recognizedText: String = "",
+        ocrTotals: Map<String, String> = emptyMap(),
+        lowConfidenceKeys: Set<String> = emptySet()
+    ) {
         val validCells = extractedCells.filterKeys { MprFieldLabels.isValidEditableCellId(it) }
         if (validCells.isEmpty()) {
             val textSnippet = recognizedText.take(300)
-            val errMsg = "फ़ोटो से कोई आंकड़ा नहीं मिला। साफ़ और सीधी फोटो दोबारा चुनें।" +
+            val errMsg = "फ़ोटो से कोई आंकड़ा नहीं मिला। साफ़ फोटो लें, तिरछी हो तो ↻ Rotate करें, या ऊपर Sheet chip से प्रपत्र चुनकर दोबारा दबाएं।" +
                 if (textSnippet.isNotBlank()) "\n---\n$textSnippet" else ""
             _uiState.update {
                 it.copy(
@@ -361,9 +579,16 @@ class VetMprViewModel(
         _uiState.update { state ->
             state.copy(
                 progressText = "",
-                pendingReview = PendingReview(recognizedText, validCells, detectedSheet, MergeMode.REPLACE),
+                pendingReview = PendingReview(
+                    recognizedText = recognizedText,
+                    proposedCells = validCells,
+                    detectedSheet = detectedSheet,
+                    mergeMode = MergeMode.REPLACE,
+                    ocrTotals = ocrTotals,
+                    lowConfidenceKeys = lowConfidenceKeys
+                ),
                 aiState = AiExtractionState.Success(0, detectedSheet),
-                statusBanner = "${validCells.size} खाने मिले: $grouped — Review में जांचकर Apply दबाएं।",
+                statusBanner = "${validCells.size} खाने मिले: $grouped — Review में Photo-vs-App टोटल जांचकर Apply दबाएं।",
                 statusIsError = false
             )
         }
@@ -376,10 +601,11 @@ class VetMprViewModel(
             val cleanedValue = if (MprFieldLabels.isTextField(cellId)) {
                 MprCalculator.normalizeDigits(value).trim()
             } else {
-                MprCalculator.normalizeDigits(value).filter { it.isDigit() || it == '.' || it == '-' }.trim()
+                MprCalculator.normalizeDigits(value).filter { it.isDigit() || it == '.' || it == '-' || it == '+' }.trim()
             }
             if (cleanedValue.isEmpty()) m.remove(cellId) else m[cellId] = cleanedValue
-            state.copy(pendingReview = pr.copy(proposedCells = m))
+            val remainingLow = pr.lowConfidenceKeys - cellId
+            state.copy(pendingReview = pr.copy(proposedCells = m, lowConfidenceKeys = remainingLow))
         }
     }
 
@@ -388,7 +614,7 @@ class VetMprViewModel(
             val pr = state.pendingReview ?: return@update state
             val m = pr.proposedCells.toMutableMap()
             m.remove(cellId)
-            state.copy(pendingReview = pr.copy(proposedCells = m))
+            state.copy(pendingReview = pr.copy(proposedCells = m, lowConfidenceKeys = pr.lowConfidenceKeys - cellId))
         }
     }
 
@@ -399,7 +625,6 @@ class VetMprViewModel(
         }
     }
 
-    /** Allows 1-tap swap between Sex Sorted (s2_) and Conventional (s3_) inside Review dialog. */
     fun remapPendingBreedingSheet(toSheet: MprSheet) {
         val toPrefix = when (toSheet) {
             MprSheet.SEX_SORTED -> "s2"
@@ -409,19 +634,38 @@ class VetMprViewModel(
         _uiState.update { state ->
             val pr = state.pendingReview ?: return@update state
             val updated = LinkedHashMap<String, String>()
+            val updatedTotals = LinkedHashMap<String, String>()
+            val updatedLow = LinkedHashSet<String>()
             pr.proposedCells.forEach { (id, v) ->
                 if (id.startsWith("s2_") || id.startsWith("s3_")) {
                     val mapped = MprFieldLabels.remapBreedingCell(id, toPrefix)
                     if (mapped != null && MprFieldLabels.isValidEditableCellId(mapped)) {
                         updated[mapped] = v
+                        if (id in pr.lowConfidenceKeys) updatedLow.add(mapped)
                     }
                 } else {
                     updated[id] = v
+                    if (id in pr.lowConfidenceKeys) updatedLow.add(id)
+                }
+            }
+            pr.ocrTotals.forEach { (id, v) ->
+                if (id.startsWith("s2_") || id.startsWith("s3_")) {
+                    val mapped = MprFieldLabels.remapBreedingCell(id, toPrefix)
+                    if (mapped != null) updatedTotals[mapped] = v else updatedTotals[id] = v
+                } else {
+                    updatedTotals[id] = v
                 }
             }
             val sheets = updated.keys.mapNotNull { MprFieldLabels.sheetFor(it) }.toSet()
                 .sortedBy { it.index }.joinToString(" + ") { it.shortTitle }
-            state.copy(pendingReview = pr.copy(proposedCells = updated, detectedSheet = sheets.ifBlank { toSheet.shortTitle }))
+            state.copy(
+                pendingReview = pr.copy(
+                    proposedCells = updated,
+                    ocrTotals = updatedTotals,
+                    lowConfidenceKeys = updatedLow,
+                    detectedSheet = sheets.ifBlank { toSheet.shortTitle }
+                )
+            )
         }
     }
 
@@ -442,6 +686,7 @@ class VetMprViewModel(
             return
         }
         _uiState.update { state ->
+            undoSnapshot = Pair(state.editableCells.toMap(), state.aiFilledKeys.toSet())
             val merged = state.editableCells.toMutableMap()
             val appliedKeys = LinkedHashSet<String>()
 
@@ -454,35 +699,55 @@ class VetMprViewModel(
                     val incoming = MprCalculator.parseNumber(cleaned)
                     merged[id] = MprCalculator.formatNum(existing + incoming)
                 } else {
-                    merged[id] = cleaned
+                    merged[id] = if (MprFieldLabels.isTextField(id)) cleaned else MprCalculator.formatNum(MprCalculator.parseNumber(cleaned))
                 }
                 appliedKeys.add(id)
             }
 
+            // If photo extracted a month/date, sync it to shared Centre header too
+            val anyMonth = listOf("s1_month", "s2_month", "s3_month", "s4_month")
+                .firstNotNullOfOrNull { merged[it]?.takeIf { v -> v.isNotBlank() && it in appliedKeys } }
+            if (anyMonth != null) {
+                merged["meta_month"] = anyMonth
+            }
+            if ("s1_date" in appliedKeys && !merged["s1_date"].isNullOrBlank()) {
+                merged["meta_date"] = merged["s1_date"]!!
+            }
+
             val computed = MprCalculator.recalculate(merged)
             FormStore.save(appContext, merged)
+            val savedRec = MprArchiveStore.saveCurrentMonth(appContext, merged)
+            val updatedArchive = MprArchiveStore.list(appContext)
 
             val sheetBreakdown = appliedKeys
                 .mapNotNull { MprFieldLabels.sheetFor(it) }
                 .groupingBy { it }.eachCount()
                 .entries.sortedBy { it.key.index }
 
-            val targetSheet = sheetBreakdown.firstOrNull()?.key
-                ?: detectSheet(pr.detectedSheet)
-                ?: state.activeSheet
+            val targetSheet = if (sheetBreakdown.any { it.key == state.activeSheet }) {
+                state.activeSheet
+            } else {
+                sheetBreakdown.firstOrNull()?.key
+                    ?: detectSheet(pr.detectedSheet)
+                    ?: state.activeSheet
+            }
             val breakdownText = sheetBreakdown.joinToString(", ") { "${it.key.shortTitle} (${it.value})" }
             val modeText = if (pr.mergeMode == MergeMode.ADD) "जोड़कर (+)" else "अपडेट करके"
+            val archNote = savedRec?.let { " • रिकॉर्ड सेव: ${it.label}" }.orEmpty()
 
             state.copy(
                 activeSheet = targetSheet,
                 editableCells = merged,
                 computedCells = computed,
                 aiFilledKeys = state.aiFilledKeys + appliedKeys,
+                archivedRecords = updatedArchive,
                 sheetFilledCounts = computeSheetCounts(merged),
                 kpiSummary = MprCalculator.computeKpiSummary(computed),
                 pendingReview = null,
+                canUndo = true,
+                undoLabel = "पिछला डेटा वापस लाएं (फ़ोटो से पहले वाला)",
                 aiState = AiExtractionState.Success(appliedKeys.size, breakdownText),
-                statusBanner = "✅ ${appliedKeys.size} खाने $modeText भरे गए — $breakdownText।",
+                statusBanner = "✅ ${appliedKeys.size} खाने $modeText भरे गए — $breakdownText$archNote।",
                 statusIsError = false
             )
         }
@@ -502,77 +767,296 @@ class VetMprViewModel(
         }
     }
 
+    /** Clears ONLY the currently selected sheet while preserving all other 3 sheets & Centre profile. */
+    fun clearActiveSheet() {
+        val state = _uiState.value
+        val sheet = state.activeSheet
+        undoSnapshot = Pair(state.editableCells.toMap(), state.aiFilledKeys.toSet())
+        val prefix = when (sheet) {
+            MprSheet.TREATMENT -> "s1_"
+            MprSheet.SEX_SORTED -> "s2_"
+            MprSheet.CONVENTIONAL -> "s3_"
+            MprSheet.VACCINATION -> "s4_"
+        }
+        val kept = state.editableCells.toMutableMap()
+        val keysToRemove = kept.keys.filter { it.startsWith(prefix) }
+        keysToRemove.forEach { kept.remove(it) }
 
-    /**
-     * Auto-archive (v1.6): called after every PDF export so the month's data
-     * stays in the app for the yearly cumulative record. Returns a Hindi
-     * status line, or null when there was nothing to archive.
-     */
-    fun archiveCurrentMonth(): String? {
-        val record = MprArchiveStore.saveCurrentMonth(appContext, _uiState.value.editableCells)
-            ?: return null
-        _uiState.update { it.copy(archiveRecords = MprArchiveStore.list(appContext)) }
-        return "📁 ${record.month} ${record.financialYear} का डेटा ऐप आर्काइव में सेव हो गया — साल भर का रिकॉर्ड रहेगा।"
-    }
-
-    fun loadArchivedMonth(record: MprMonthRecord) {
-        val merged = MprCalculator.defaultInitialCells.toMutableMap()
-        merged.putAll(record.cells)
-        val computed = MprCalculator.recalculate(merged)
-        FormStore.save(appContext, merged)
+        // Restore synced Centre header fields so PDF/sheet headers stay consistent.
+        val center = kept["meta_center"].orEmpty()
+        val district = kept["meta_district"].orEmpty()
+        val month = kept["meta_month"].orEmpty()
+        val date = kept["meta_date"].orEmpty()
+        when (sheet) {
+            MprSheet.TREATMENT -> {
+                if (center.isNotBlank()) kept["s1_t1_lbl"] = center
+                if (month.isNotBlank()) kept["s1_month"] = month
+                if (date.isNotBlank()) kept["s1_date"] = date
+            }
+            MprSheet.SEX_SORTED -> {
+                if (center.isNotBlank()) kept["s2_office"] = center
+                if (district.isNotBlank()) kept["s2_district"] = district
+                if (month.isNotBlank()) kept["s2_month"] = month
+            }
+            MprSheet.CONVENTIONAL -> {
+                if (center.isNotBlank()) kept["s3_office"] = center
+                if (district.isNotBlank()) kept["s3_district"] = district
+                if (month.isNotBlank()) kept["s3_month"] = month
+            }
+            MprSheet.VACCINATION -> {
+                if (district.isNotBlank()) kept["s4_dist"] = district
+                if (month.isNotBlank()) kept["s4_month"] = month
+            }
+        }
+        val remainingAi = state.aiFilledKeys.filterNot { it.startsWith(prefix) }.toSet()
+        FormStore.save(appContext, kept)
+        val computed = MprCalculator.recalculate(kept)
         _uiState.update {
             it.copy(
-                editableCells = merged,
+                editableCells = kept,
                 computedCells = computed,
-                sheetFilledCounts = computeSheetCounts(merged),
+                aiFilledKeys = remainingAi,
+                sheetFilledCounts = computeSheetCounts(kept),
                 kpiSummary = MprCalculator.computeKpiSummary(computed),
-                pendingReview = null,
-                statusBanner = "📁 ${record.month} ${record.financialYear} का सेव डेटा फॉर्म में खोल दिया गया।",
+                canUndo = true,
+                undoLabel = "${sheet.shortTitle} का डेटा वापस लाएं",
+                statusBanner = "🗑 सिर्फ़ ${sheet.shortTitle} (${sheet.hindiHint}) का डेटा साफ़ हो गया — बाकी 3 प्रपत्र सुरक्षित हैं।",
                 statusIsError = false
             )
         }
     }
 
-    fun deleteArchivedMonth(record: MprMonthRecord) {
-        MprArchiveStore.delete(appContext, record.id)
-        _uiState.update {
-            it.copy(
-                archiveRecords = MprArchiveStore.list(appContext),
-                statusBanner = "${record.month} ${record.financialYear} आर्काइव से हटा दिया गया।",
-                statusIsError = false
-            )
-        }
-    }
-
+    /** Clears monthly data across all 4 sheets while keeping saved Centre Name, Block & District intact! */
     fun clearAllData() {
-        FormStore.clear(appContext)
-        val freshEditable = MprCalculator.defaultInitialCells
-        val computed = MprCalculator.recalculate(freshEditable)
+        val state = _uiState.value
+        undoSnapshot = Pair(state.editableCells.toMap(), state.aiFilledKeys.toSet())
+        val prev = state.editableCells
+        val kept = LinkedHashMap<String, String>(MprCalculator.defaultInitialCells)
+        val center = prev["meta_center"].orEmpty()
+        val district = prev["meta_district"].orEmpty()
+        val block = prev["meta_block"].orEmpty()
+        if (center.isNotBlank()) {
+            kept["meta_center"] = center
+            kept["s1_t1_lbl"] = center
+            kept["s2_office"] = center
+            kept["s3_office"] = center
+        }
+        if (district.isNotBlank()) {
+            kept["meta_district"] = district
+            kept["s2_district"] = district
+            kept["s3_district"] = district
+            kept["s4_dist"] = district
+        }
+        if (block.isNotBlank()) {
+            kept["meta_block"] = block
+        }
+        FormStore.save(appContext, kept)
+        val computed = MprCalculator.recalculate(kept)
         _uiState.update {
             it.copy(
-                editableCells = freshEditable,
+                editableCells = kept,
                 computedCells = computed,
                 aiFilledKeys = emptySet(),
-                sheetFilledCounts = computeSheetCounts(freshEditable),
+                sheetFilledCounts = computeSheetCounts(kept),
                 kpiSummary = MprCalculator.computeKpiSummary(computed),
                 photos = emptyList(),
                 pendingReview = null,
                 progressText = "",
+                canUndo = true,
+                undoLabel = "चारों प्रपत्रों का डेटा वापस लाएं",
                 aiState = AiExtractionState.Idle,
-                statusBanner = "Form saaf kar diya gaya hai. Archive mein saved mahine waise ke waise hain.",
+                statusBanner = "🗑 चारों प्रपत्रों का डेटा साफ़ कर दिया गया है (केंद्र का विवरण सुरक्षित है)। गलती से हुआ हो तो 'वापस लाएं' दबाएं।",
                 statusIsError = false
             )
         }
+    }
+
+    /** Full factory reset of all 4 sheets AND Centre Name, Block, District, Month, Date (keeps saved API key safe!). */
+    fun clearAllIncludingCentre() {
+        val state = _uiState.value
+        undoSnapshot = Pair(state.editableCells.toMap(), state.aiFilledKeys.toSet())
+        FormStore.clear(appContext)
+        val empty = emptyMap<String, String>()
+        val computed = MprCalculator.recalculate(empty)
+        _uiState.update {
+            it.copy(
+                editableCells = empty,
+                computedCells = computed,
+                aiFilledKeys = emptySet(),
+                sheetFilledCounts = computeSheetCounts(empty),
+                kpiSummary = MprCalculator.computeKpiSummary(computed),
+                photos = emptyList(),
+                pendingReview = null,
+                progressText = "",
+                canUndo = true,
+                undoLabel = "पूरा डेटा वापस लाएं",
+                aiState = AiExtractionState.Idle,
+                statusBanner = "🗑 सब कुछ साफ़ हो गया (केंद्र विवरण सहित)। आपकी saved API Key सुरक्षित है।",
+                statusIsError = false
+            )
+        }
+        AuditLogStore.log(appContext, AuditCategory.DATA, "Full reset (including centre details)")
+    }
+
+    /** Saves current 4-proforma state as a SHA-256 verified monthly archive snapshot. */
+    fun saveArchiveSnapshot(customLabel: String): String {
+        val snap = ArchiveBackupStore.saveSnapshot(appContext, _uiState.value.editableCells, customLabel)
+        MprArchiveStore.saveCurrentMonth(appContext, _uiState.value.editableCells)
+        _uiState.update { it.copy(archivedRecords = MprArchiveStore.list(appContext)) }
+        AuditLogStore.log(appContext, AuditCategory.BACKUP, "Archive snapshot saved", snap.label)
+        return snap.label
+    }
+
+    /** Manually saves the active month into the Date/Month searchable archive. */
+    fun saveCurrentMonthToArchive() {
+        val rec = MprArchiveStore.saveCurrentMonth(appContext, _uiState.value.editableCells)
+        val refreshed = MprArchiveStore.list(appContext)
+        _uiState.update {
+            if (rec != null) {
+                it.copy(
+                    archivedRecords = refreshed,
+                    statusBanner = "✅ ${rec.label} का पूरा रिकॉर्ड सेव हो गया — अब आप कभी भी तारीख या माह डालकर निकाल सकते हैं।",
+                    statusIsError = false
+                )
+            } else {
+                it.copy(
+                    archivedRecords = refreshed,
+                    statusBanner = "पहले किसी प्रपत्र में कम-से-कम एक आँकड़ा भरें, तभी माह सेव होगा।",
+                    statusIsError = true
+                )
+            }
+        }
+    }
+
+    /** Loads a saved monthly MPR record back into all 4 proformas (with 1-tap Undo!). */
+    fun loadArchivedMonth(record: MprMonthRecord) {
+        val state = _uiState.value
+        undoSnapshot = Pair(state.editableCells.toMap(), state.aiFilledKeys.toSet())
+        val restored = LinkedHashMap<String, String>(MprCalculator.defaultInitialCells)
+        restored.putAll(record.cells)
+        // Ensure synced meta header stays consistent on restore
+        if (restored["meta_month"].isNullOrBlank()) restored["meta_month"] = record.month
+        if (restored["meta_center"].isNullOrBlank()) {
+            val c = restored["s1_t1_lbl"].orEmpty().ifBlank { restored["s3_office"].orEmpty() }.ifBlank { restored["s2_office"].orEmpty() }
+            if (c.isNotBlank()) restored["meta_center"] = c
+        }
+        if (restored["meta_district"].isNullOrBlank()) {
+            val d = restored["s4_dist"].orEmpty().ifBlank { restored["s3_district"].orEmpty() }.ifBlank { restored["s2_district"].orEmpty() }
+            if (d.isNotBlank()) restored["meta_district"] = d
+        }
+        FormStore.save(appContext, restored)
+        val computed = MprCalculator.recalculate(restored)
+        _uiState.update {
+            it.copy(
+                activeSheet = MprSheet.TREATMENT,
+                editableCells = restored,
+                computedCells = computed,
+                aiFilledKeys = emptySet(),
+                sheetFilledCounts = computeSheetCounts(restored),
+                kpiSummary = MprCalculator.computeKpiSummary(computed),
+                canUndo = true,
+                undoLabel = "पिछले माह पर वापस लाएं",
+                statusBanner = "✅ ${record.label} की पूरी MPR चारों प्रपत्रों में खुल गई!",
+                statusIsError = false
+            )
+        }
+        AuditLogStore.log(appContext, AuditCategory.BACKUP, "Loaded saved MPR month", record.label)
+    }
+
+    fun deleteArchivedMonth(id: String) {
+        MprArchiveStore.delete(appContext, id)
+        _uiState.update {
+            it.copy(
+                archivedRecords = MprArchiveStore.list(appContext),
+                statusBanner = "🗑 चयनित मासिक रिकॉर्ड हटा दिया गया।",
+                statusIsError = false
+            )
+        }
+    }
+
+    fun refreshArchive() {
+        _uiState.update { it.copy(archivedRecords = MprArchiveStore.list(appContext)) }
+    }
+
+    /** Restores a previously archived month snapshot into the active workspace (with Undo!). */
+    fun restoreArchiveSnapshot(snap: ArchivedMonth) {
+        val state = _uiState.value
+        undoSnapshot = Pair(state.editableCells.toMap(), state.aiFilledKeys.toSet())
+        val restored = LinkedHashMap<String, String>(snap.cells)
+        FormStore.save(appContext, restored)
+        val computed = MprCalculator.recalculate(restored)
+        _uiState.update {
+            it.copy(
+                editableCells = restored,
+                computedCells = computed,
+                aiFilledKeys = emptySet(),
+                sheetFilledCounts = computeSheetCounts(restored),
+                kpiSummary = MprCalculator.computeKpiSummary(computed),
+                canUndo = true,
+                undoLabel = "रीस्टोर से पहले वाला डेटा वापस लाएं",
+                statusBanner = "✅ आर्काइव खुल गया: ${snap.label}",
+                statusIsError = false
+            )
+        }
+        AuditLogStore.log(appContext, AuditCategory.BACKUP, "Archive restored", snap.label)
+    }
+
+    /** Imports verified JSON backup cells into the active workspace (with Undo!). */
+    fun importBackupCells(cells: Map<String, String>, addedArchives: Int) {
+        val state = _uiState.value
+        undoSnapshot = Pair(state.editableCells.toMap(), state.aiFilledKeys.toSet())
+        val restored = LinkedHashMap<String, String>(cells)
+        FormStore.save(appContext, restored)
+        val computed = MprCalculator.recalculate(restored)
+        _uiState.update {
+            it.copy(
+                editableCells = restored,
+                computedCells = computed,
+                aiFilledKeys = emptySet(),
+                sheetFilledCounts = computeSheetCounts(restored),
+                kpiSummary = MprCalculator.computeKpiSummary(computed),
+                canUndo = true,
+                undoLabel = "बैकअप इम्पोर्ट से पहले वाला डेटा वापस लाएं",
+                statusBanner = "✅ बैकअप रीस्टोर हुआ (${restored.size} खाने, $addedArchives नए आर्काइव) — SHA-256 सत्यापित।",
+                statusIsError = false
+            )
+        }
+    }
+
+    /** Restores the exact form state before the last Clear or Photo Apply action. */
+    fun undoLastAction() {
+        val snap = undoSnapshot ?: return
+        val (prevCells, prevAiKeys) = snap
+        undoSnapshot = null
+        FormStore.save(appContext, prevCells)
+        val computed = MprCalculator.recalculate(prevCells)
+        _uiState.update {
+            it.copy(
+                editableCells = prevCells,
+                computedCells = computed,
+                aiFilledKeys = prevAiKeys,
+                sheetFilledCounts = computeSheetCounts(prevCells),
+                kpiSummary = MprCalculator.computeKpiSummary(computed),
+                canUndo = false,
+                undoLabel = "",
+                statusBanner = "↩ पिछला डेटा वापस आ गया है।",
+                statusIsError = false
+            )
+        }
+        AuditLogStore.log(appContext, AuditCategory.DATA, "Undo restored previous form state")
     }
 
     private fun computeSheetCounts(cells: Map<String, String>): Map<MprSheet, Int> {
         val counts = mutableMapOf<MprSheet, Int>()
         MprSheet.entries.forEach { counts[it] = 0 }
+        val center = cells["meta_center"].orEmpty()
+        val district = cells["meta_district"].orEmpty()
         cells.forEach { (k, v) ->
             if (v.isBlank()) return@forEach
             val sheet = MprFieldLabels.sheetFor(k) ?: return@forEach
-            // Ignore untouched default district label in empty badge count
-            if (k == "s4_dist" && v == "Sri Ganganagar") return@forEach
+            // Exclude synced default centre/district labels from numeric filled count
+            if (k in setOf("s1_t1_lbl", "s2_office", "s3_office") && v == center) return@forEach
+            if (k in setOf("s2_district", "s3_district", "s4_dist") && (v == district || v == "Sri Ganganagar")) return@forEach
             counts[sheet] = (counts[sheet] ?: 0) + 1
         }
         return counts

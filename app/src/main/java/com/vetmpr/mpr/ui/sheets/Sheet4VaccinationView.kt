@@ -60,9 +60,14 @@ fun Sheet4VaccinationView(
         ) {
             Column(modifier = Modifier.padding(14.dp)) {
                 Text(
-                    text = "Sheet 4: Health Activities — Vaccination (2025-26)",
+                    text = "प्रपत्र 2: टीकाकरण (Health Activities — Vaccination)",
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = "सफ़ेद: भरें • हरे: फोटो से भरे • नीले/ग्रे: अपने-आप टोटल व नेट बैलेंस",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 Row(
@@ -70,14 +75,14 @@ fun Sheet4VaccinationView(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     MetaTextField(
-                        label = "District",
+                        label = "ज़िला (District)",
                         value = computedCells["s4_dist"].orEmpty(),
                         onValueChange = { onCellChange("s4_dist", it) },
                         testTagName = "s4_dist_input",
                         modifier = Modifier.weight(1f)
                     )
                     MonthPickerField(
-                        label = "Month",
+                        label = "माह (Month)",
                         value = computedCells["s4_month"].orEmpty(),
                         onValueChange = { onCellChange("s4_month", it) },
                         testTagName = "s4_month_input",
@@ -90,7 +95,7 @@ fun Sheet4VaccinationView(
         // VACCINATION TARGETS
         SectionAccordionCard(
             sectionNumber = "T",
-            title = "Disease-Wise Annual / Monthly Targets",
+            title = "रोग अनुसार लक्ष्य (Disease-Wise Targets)",
             subtitle = "HS, BQ, FMD, Brucella, LSD, ET, PPR, ARV, CSF",
             expanded = targetsOpen,
             onToggle = { targetsOpen = !targetsOpen }
@@ -115,8 +120,8 @@ fun Sheet4VaccinationView(
         // MAIN 32-COLUMN VACCINATION TABLE
         SectionAccordionCard(
             sectionNumber = "6",
-            title = "Vaccination Done & Farmers Benefitted (32 Columns)",
-            subtitle = "A. Institutions · B. 15 Camps · C. Outbreaks · Totals",
+            title = "टीकाकरण व लाभान्वित पशुपालक (32 Columns)",
+            subtitle = "A. संस्था • B. 15 शिविर • C. प्रकोप • कुल योग",
             summaryBadge = "Month: ${computedCells["s4_tot_dm_c23"].orEmpty().ifEmpty { "0" }}",
             expanded = vacGridOpen,
             onToggle = { vacGridOpen = !vacGridOpen }

@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.RotateRight
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -82,6 +83,7 @@ import com.vetmpr.mpr.R
 import com.vetmpr.mpr.data.AiThinkingMode
 import com.vetmpr.mpr.model.AiExtractionState
 import com.vetmpr.mpr.model.CapturedRegisterPhoto
+import com.vetmpr.mpr.model.MprSheet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -94,14 +96,24 @@ fun PhotoScannerCard(
     statusBanner: String,
     statusIsError: Boolean,
     progressText: String,
+    scanTargetSheet: MprSheet? = null,
+    activePageSheet: MprSheet = MprSheet.TREATMENT,
+    onSelectTargetSheet: (MprSheet?) -> Unit = {},
     onPhotosAdded: (List<Bitmap>) -> Unit,
     onPhotoRemoved: (String) -> Unit,
+    onRotatePhoto: (String) -> Unit = {},
     onClearPhotos: () -> Unit,
     onAnalyzeClick: () -> Unit,
     geminiSaved: Boolean = false,
     maskedKey: String = "",
+    keyVerified: Boolean = false,
+    verifiedModel: String = "",
     thinkingMode: AiThinkingMode = AiThinkingMode.BALANCED,
     isTestingKey: Boolean = false,
+    serverProxyUrl: String = "",
+    serverProxyActive: Boolean = false,
+    onSaveProxyUrl: (String) -> Unit = {},
+    onClearProxyUrl: () -> Unit = {},
     onSaveKey: (String) -> Unit = {},
     onClearKey: () -> Unit = {},
     onTestKey: () -> Unit = {},
@@ -112,8 +124,15 @@ fun PhotoScannerCard(
     val scope = rememberCoroutineScope()
     var zoomedPhoto by remember { mutableStateOf<CapturedRegisterPhoto?>(null) }
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
-    var showAiSettings by remember { mutableStateOf(!geminiSaved) }
+    var showAiSettings by remember { mutableStateOf(false) }
     var keyVisible by remember { mutableStateOf(false) }
+    var keyText by remember { mutableStateOf("") }
+    var proxyInput by remember(serverProxyUrl) { mutableStateOf(serverProxyUrl) }
+
+    val readClipboard: () -> String = {
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+        cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.trim().orEmpty()
+    }
 
     // Zero-permission Android Photo Picker (up to 8 photos — can upload all 4 proformas at once!)
     val galleryLauncher = rememberLauncherForActivityResult(
@@ -152,10 +171,10 @@ fun PhotoScannerCard(
 
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.28f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
     ) {
         Column(
             modifier = Modifier
@@ -171,36 +190,45 @@ fun PhotoScannerCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.tertiaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(
+                                androidx.compose.ui.graphics.Brush.linearGradient(
+                                    colors = listOf(
+                                        com.vetmpr.mpr.ui.theme.BrandGradientStart,
+                                        com.vetmpr.mpr.ui.theme.BrandGradientEnd
+                                    )
+                                )
+                            ),
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.AutoAwesome,
                             contentDescription = stringResource(R.string.cd_ai_scanner),
-                            modifier = Modifier
-                                .padding(6.dp)
-                                .size(18.dp)
+                            tint = Color.White,
+                            modifier = Modifier.size(19.dp)
                         )
                     }
                     Column {
                         Text(
                             text = stringResource(R.string.scanner_title),
-                            style = MaterialTheme.typography.titleSmall,
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = if (geminiSaved) {
-                                "✨ Gemini 3.8 AI active • 4 प्रपत्रों में ऑटो-राउटिंग"
-                            } else {
-                                "Offline OCR (Hindi + English) • AI के लिए Key जोड़ें"
+                            text = when {
+                                serverProxyActive -> "✨ Server AI Active • कोई API Key डालने की ज़रूरत नहीं!"
+                                keyVerified -> "✨ AI Verified (${verifiedModel.ifBlank { "Gemini" }}) • 2-Pass Total Check"
+                                geminiSaved -> "✨ AI Active ($maskedKey) • 2-Pass Total Check"
+                                else -> "Offline Table AI तैयार • Server AI या 1-बार Key सेव करें"
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (geminiSaved) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.tertiary
                         )
                     }
                 }
@@ -208,52 +236,101 @@ fun PhotoScannerCard(
                     Icon(
                         imageVector = Icons.Default.Settings,
                         contentDescription = "AI Settings",
-                        tint = if (geminiSaved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = if (serverProxyActive || geminiSaved) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
 
-            // Collapsible Gemini AI Settings
-            AnimatedVisibility(visible = showAiSettings) {
+            // Once Server Proxy or Device Key is saved: show ONLY a clean status pill (API key input stays hidden unless user taps ⚙)
+            if (serverProxyActive) {
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    shape = RoundedCornerShape(20.dp),
+                    color = Color(0xFFE8F5E9),
+                    border = BorderStroke(1.dp, Color(0xFFA5D6A7))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(if (isTestingKey) Color(0xFFF59E0B) else Color(0xFF16A34A))
+                        )
+                        Text(
+                            text = if (isTestingKey) {
+                                "Server AI जाँचा जा रहा है..."
+                            } else {
+                                "Server AI चालू है — Key सर्वर पर सुरक्षित है, बार-बार नहीं माँगेगा!"
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = Color(0xFF1B5E20)
+                        )
+                    }
+                }
+            } else if (geminiSaved) {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = Color(0xFFE8F5E9),
+                    border = BorderStroke(1.dp, Color(0xFFA5D6A7))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    when {
+                                        isTestingKey -> Color(0xFFF59E0B)
+                                        keyVerified -> Color(0xFF16A34A)
+                                        else -> Color(0xFF0284C7)
+                                    }
+                                )
+                        )
+                        Text(
+                            text = when {
+                                isTestingKey -> "AI वेरिफाई हो रहा है... ($maskedKey)"
+                                keyVerified -> "AI Verified (${verifiedModel.ifBlank { "Gemini" }} • $maskedKey) — फिर नहीं माँगेगा"
+                                else -> "AI Ready ($maskedKey) — Key स्थायी रूप से सेव है"
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = Color(0xFF1B5E20)
+                        )
+                    }
+                }
+            } else {
+                // First-time ONLY setup card (auto-hides permanently right after 1 save!)
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.35f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
                         modifier = Modifier.padding(10.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        var keyText by remember { mutableStateOf("") }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = if (geminiSaved) "✅ Gemini Key Saved ($maskedKey)" else "Gemini API Key (aistudio.google.com)",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = if (geminiSaved) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface
-                            )
-                            if (geminiSaved) {
-                                TextButton(
-                                    onClick = onClearKey,
-                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
-                                ) {
-                                    Text("Remove", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
-                                }
-                            }
-                        }
-
+                        Text(
+                            text = "एक बार Google AI Key सेव करें — फिर कभी नहीं माँगेगा",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Google AI Studio (aistudio.google.com) की Key पेस्ट करें — सेव करते ही ऑटो-वेरिफाई हो जाएगी और चारों प्रपत्र परफेक्ट भरेंगे।",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                         OutlinedTextField(
                             value = keyText,
                             onValueChange = { keyText = it },
-                            label = {
-                                Text(
-                                    if (geminiSaved) "Nayi key paste karke replace karein" else "API Key paste karein (AIza...)"
-                                )
-                            },
+                            label = { Text("API Key पेस्ट करें (AIza...)") },
                             singleLine = true,
                             visualTransformation = if (keyVisible) VisualTransformation.None else PasswordVisualTransformation(),
                             trailingIcon = {
@@ -268,12 +345,20 @@ fun PhotoScannerCard(
                                 .fillMaxWidth()
                                 .testTag("gemini_api_key_field")
                         )
-
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            OutlinedButton(
+                                onClick = {
+                                    val clip = readClipboard()
+                                    if (clip.isNotEmpty()) keyText = clip
+                                },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                Text("Paste", style = MaterialTheme.typography.labelMedium)
+                            }
                             Button(
                                 onClick = {
                                     if (keyText.trim().isNotEmpty()) {
@@ -281,26 +366,153 @@ fun PhotoScannerCard(
                                         keyText = ""
                                     }
                                 },
-                                enabled = keyText.trim().isNotEmpty(),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Save Key", style = MaterialTheme.typography.labelMedium)
-                            }
-                            OutlinedButton(
-                                onClick = onTestKey,
-                                enabled = geminiSaved && !isTestingKey,
+                                enabled = keyText.trim().isNotEmpty() && !isTestingKey,
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
                                 if (isTestingKey) {
-                                    CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                                    CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Testing...", style = MaterialTheme.typography.labelMedium)
+                                    Text("वेरिफाई हो रहा है...", style = MaterialTheme.typography.labelMedium)
                                 } else {
-                                    Text("Test Key", style = MaterialTheme.typography.labelMedium)
+                                    Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Save & Activate AI", style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Collapsible AI Settings (for replacing/removing key or changing accuracy mode)
+            AnimatedVisibility(visible = showAiSettings) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = if (geminiSaved) "Saved Key: $maskedKey" else "AI Settings",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            if (geminiSaved) {
+                                TextButton(
+                                    onClick = {
+                                        onClearKey()
+                                        showAiSettings = false
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                                ) {
+                                    Text("Remove", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+
+                        if (geminiSaved) {
+                            OutlinedTextField(
+                                value = keyText,
+                                onValueChange = { keyText = it },
+                                label = { Text("नई Key से बदलें (वैकल्पिक)") },
+                                singleLine = true,
+                                visualTransformation = if (keyVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                                trailingIcon = {
+                                    IconButton(onClick = { keyVisible = !keyVisible }) {
+                                        Icon(
+                                            imageVector = if (keyVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                            contentDescription = "Toggle key visibility"
+                                        )
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Button(
+                                    onClick = {
+                                        if (keyText.trim().isNotEmpty()) {
+                                            onSaveKey(keyText.trim())
+                                            keyText = ""
+                                            showAiSettings = false
+                                        }
+                                    },
+                                    enabled = keyText.trim().isNotEmpty() && !isTestingKey,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Replace Key", style = MaterialTheme.typography.labelMedium)
+                                }
+                                OutlinedButton(
+                                    onClick = onTestKey,
+                                    enabled = !isTestingKey,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    if (isTestingKey) {
+                                        CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("जाँच...", style = MaterialTheme.typography.labelMedium)
+                                    } else {
+                                        Text("Verify Again", style = MaterialTheme.typography.labelMedium)
+                                    }
+                                }
+                            }
+                        }
+
+                        // Server-Side AI Proxy URL (keeps API key strictly on the server — zero key on phone!)
+                        Text(
+                            text = "Server AI URL (वैकल्पिक — Key सर्वर पर रहे):",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        OutlinedTextField(
+                            value = proxyInput,
+                            onValueChange = { proxyInput = it },
+                            label = { Text("https://your-vetmpr-proxy.a.run.app") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = {
+                                    onSaveProxyUrl(proxyInput.trim())
+                                    showAiSettings = false
+                                },
+                                enabled = proxyInput.trim().startsWith("http", ignoreCase = true) && !isTestingKey,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Save Server URL", style = MaterialTheme.typography.labelMedium)
+                            }
+                            if (serverProxyActive) {
+                                OutlinedButton(
+                                    onClick = {
+                                        onClearProxyUrl()
+                                        proxyInput = ""
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                                ) {
+                                    Text("Reset", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
                                 }
                             }
                         }
@@ -326,6 +538,35 @@ fun PhotoScannerCard(
                             }
                         }
                     }
+                }
+            }
+
+            // Target Sheet Selector (helps cropped photos without header map with 100% accuracy!)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FilterChip(
+                    selected = scanTargetSheet == null,
+                    onClick = { onSelectTargetSheet(null) },
+                    label = { Text("Auto (4 पेज)", style = MaterialTheme.typography.labelSmall) }
+                )
+                MprSheet.entries.forEach { sh ->
+                    FilterChip(
+                        selected = scanTargetSheet == sh,
+                        onClick = { onSelectTargetSheet(sh) },
+                        label = {
+                            Text(
+                                text = if (sh == activePageSheet) "● ${sh.shortTitle}" else sh.shortTitle,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = if (sh == activePageSheet) FontWeight.Bold else FontWeight.Medium
+                                )
+                            )
+                        }
+                    )
                 }
             }
 
@@ -502,6 +743,11 @@ fun PhotoScannerCard(
                 }
             }
 
+            // Smooth shimmer skeleton while AI reads photos
+            AnimatedVisibility(visible = isExtracting) {
+                ScanningShimmerCard()
+            }
+
             // Status Banner
             Surface(
                 shape = RoundedCornerShape(8.dp),
@@ -549,19 +795,39 @@ fun PhotoScannerCard(
                         .fillMaxSize()
                         .padding(16.dp)
                 )
-                IconButton(
-                    onClick = { zoomedPhoto = null },
+                Row(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(20.dp)
-                        .size(48.dp)
-                        .background(Color.Black.copy(alpha = 0.6f), CircleShape)
+                        .padding(20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "Close zoomed photo",
-                        tint = Color.White
-                    )
+                    IconButton(
+                        onClick = {
+                            onRotatePhoto(photo.id)
+                            zoomedPhoto = null
+                        },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .background(Color.Black.copy(alpha = 0.65f), CircleShape)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.RotateRight,
+                            contentDescription = "Rotate 90°",
+                            tint = Color.White
+                        )
+                    }
+                    IconButton(
+                        onClick = { zoomedPhoto = null },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .background(Color.Black.copy(alpha = 0.65f), CircleShape)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Close zoomed photo",
+                            tint = Color.White
+                        )
+                    }
                 }
             }
         }
