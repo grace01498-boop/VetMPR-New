@@ -3,646 +3,802 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="VetMPR v5.0 — Android utility for Rajasthan Animal Husbandry Monthly Progress Reports (MPR). Direct signed APK download, SHA-256 verified." />
-  <title>VetMPR v5.0 — Android App Download</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%230b0d11'/><rect x='1' y='1' width='30' height='30' rx='6' fill='none' stroke='%23262a34'/><path d='M9 11l7 11 7-11' fill='none' stroke='%237c3aff' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/></svg>" />
+  <meta name="description" content="VetMPR — Rajasthan Animal Husbandry Monthly Progress Report (MPR) Android App & Workspace. Signed APK Download, SHA-256 Verified." />
+  <title>VetMPR — Official Workspace & Android APK</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='15' fill='%23f5f6fa'/><path d='M1 22 C11 24 14 7 31 9 L31 15 C18 13 15 30 1 28 Z' fill='%237c3aff'/><path d='M10 11 L16 21 L22 11' fill='none' stroke='%231a1d24' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'/></svg>" />
   <style>
     :root {
-      --bg: #0f1115;
-      --surface: #161920;
-      --surface-alt: #1a1d24;
-      --border: #252935;
-      --border-strong: #323746;
-      --ink: #f3f4f6;
-      --ink-secondary: #9aa2b3;
-      --ink-muted: #6e7687;
+      --bg: #0b0d12;
+      --shell: #12151c;
+      --sidebar: #141720;
+      --surface: #1a1d24;
+      --surface-2: #20242f;
+      --border: #262b38;
+      --border-strong: #343b4d;
+      --ink: #f4f5f8;
+      --ink-2: #a0a8ba;
+      --ink-3: #6e7689;
       --accent: #7c3aff;
-      --accent-hover: #6c28f0;
-      --accent-soft: rgba(124, 58, 255, 0.12);
-      --accent-text: #b79eff;
+      --accent-2: #6366f1;
+      --accent-soft: rgba(124, 58, 255, 0.14);
+      --accent-text: #c4b5fd;
       --ok: #22c55e;
-      --radius-sm: 6px;
-      --radius-md: 10px;
-      --radius-lg: 12px;
       --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Devanagari", Arial, sans-serif;
       --font-mono: ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, Consolas, monospace;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
-
     html, body {
-      background-color: var(--bg);
+      background: var(--bg);
       color: var(--ink);
       font-family: var(--font-sans);
       font-size: 14px;
-      line-height: 1.55;
+      line-height: 1.5;
       -webkit-font-smoothing: antialiased;
       min-height: 100vh;
     }
-
-    /* Subtle top radial light only — no neon fog */
     body {
-      background-image: radial-gradient(900px 360px at 50% -120px, rgba(124, 58, 255, 0.11), transparent 70%);
+      background-image:
+        radial-gradient(960px 420px at 15% -10%, rgba(124, 58, 255, 0.14), transparent 65%),
+        radial-gradient(700px 360px at 90% 10%, rgba(99, 102, 241, 0.10), transparent 65%);
       background-repeat: no-repeat;
+      padding: 16px;
     }
 
-    a { color: inherit; }
-
-    .container {
-      max-width: 960px;
+    /* SaaS App Shell (Dashboard V28 architecture) */
+    .app-shell {
+      max-width: 1180px;
       margin: 0 auto;
-      padding: 0 24px 64px;
+      display: grid;
+      grid-template-columns: 248px 1fr;
+      background: var(--shell);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+      min-height: calc(100vh - 32px);
     }
 
-    /* Minimal Top Navigation */
-    .navbar {
+    /* Sidebar */
+    .sidebar {
+      background: var(--sidebar);
+      border-right: 1px solid var(--border);
       display: flex;
-      align-items: center;
+      flex-direction: column;
       justify-content: space-between;
-      padding: 20px 0;
-      border-bottom: 1px solid var(--border);
-      margin-bottom: 48px;
-      gap: 16px;
+      padding: 20px 14px;
+      gap: 20px;
     }
     .brand {
       display: flex;
       align-items: center;
       gap: 10px;
+      padding: 4px 8px;
       text-decoration: none;
     }
-    .brand-mark {
-      width: 28px;
-      height: 28px;
-      border-radius: 7px;
-      background: var(--surface-alt);
-      border: 1px solid var(--border-strong);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-    }
-    .brand-name {
+    .brand-title {
       font-size: 15px;
-      font-weight: 600;
+      font-weight: 700;
       letter-spacing: -0.02em;
       color: var(--ink);
     }
-    .nav-links {
+    .brand-sub {
+      font-size: 11px;
+      color: var(--ink-3);
+      display: block;
+      margin-top: -2px;
+    }
+
+    .nav-group-label {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--ink-3);
+      padding: 12px 10px 6px;
+    }
+    .nav-item {
       display: flex;
       align-items: center;
-      gap: 20px;
-      font-size: 13px;
-      color: var(--ink-secondary);
-    }
-    .nav-links a {
+      justify-content: space-between;
+      padding: 9px 10px;
+      border-radius: 8px;
+      color: var(--ink-2);
       text-decoration: none;
-      transition: color 0.15s ease;
-    }
-    .nav-links a:hover { color: var(--ink); }
-
-    /* Hero Section */
-    .hero {
-      padding-bottom: 40px;
-      border-bottom: 1px solid var(--border);
-    }
-    .status-line {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      font-size: 12px;
+      font-size: 13px;
       font-weight: 500;
-      color: var(--ink-secondary);
-      padding: 4px 10px;
+      transition: background 0.15s ease, color 0.15s ease;
+      cursor: pointer;
+      border: 1px solid transparent;
+      background: transparent;
+      width: 100%;
+      text-align: left;
+      font-family: inherit;
+    }
+    .nav-item:hover { background: var(--surface); color: var(--ink); }
+    .nav-item.active {
+      background: var(--accent-soft);
+      color: var(--ink);
+      border-color: rgba(124, 58, 255, 0.34);
+    }
+    .nav-item-left { display: flex; align-items: center; gap: 9px; }
+    .nav-item svg { width: 15px; height: 15px; color: var(--ink-3); flex-shrink: 0; }
+    .nav-item.active svg { color: var(--accent-text); }
+    .nav-badge {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 1px 6px;
       border-radius: 999px;
+      background: var(--surface-2);
+      color: var(--ink-2);
+      border: 1px solid var(--border);
+    }
+    .nav-item.active .nav-badge {
+      background: rgba(124, 58, 255, 0.25);
+      color: var(--accent-text);
+      border-color: rgba(124, 58, 255, 0.4);
+    }
+
+    .sidebar-foot {
       background: var(--surface);
       border: 1px solid var(--border);
-      margin-bottom: 20px;
+      border-radius: 10px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
     }
-    .status-dot {
-      width: 6px;
-      height: 6px;
-      border-radius: 999px;
-      background: var(--ok);
-    }
-    .hero h1 {
-      font-size: clamp(28px, 4.2vw, 40px);
-      font-weight: 650;
-      letter-spacing: -0.03em;
-      line-height: 1.18;
+    .sidebar-foot-title {
+      font-size: 12.5px;
+      font-weight: 600;
       color: var(--ink);
-      max-width: 720px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
     }
-    .hero-sub {
-      margin-top: 14px;
-      font-size: 15px;
-      line-height: 1.65;
-      color: var(--ink-secondary);
-      max-width: 640px;
+    .dot-ok {
+      width: 7px; height: 7px; border-radius: 999px; background: var(--ok);
+      box-shadow: 0 0 8px rgba(34, 197, 94, 0.55);
+      flex-shrink: 0;
     }
-    .actions {
+    .sidebar-foot-meta { font-size: 11.5px; color: var(--ink-3); font-family: var(--font-mono); }
+
+    /* Main Workspace Canvas */
+    .workspace {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .topbar {
       display: flex;
       flex-wrap: wrap;
-      gap: 10px;
-      margin-top: 28px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 16px 24px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(18, 21, 28, 0.92);
     }
+    .topbar-left h1 {
+      font-size: 17px;
+      font-weight: 650;
+      letter-spacing: -0.02em;
+    }
+    .topbar-left p {
+      font-size: 12.5px;
+      color: var(--ink-3);
+    }
+    .topbar-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
     .btn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 8px;
-      height: 42px;
-      padding: 0 18px;
-      border-radius: var(--radius-md);
-      font-size: 13.5px;
+      gap: 7px;
+      height: 36px;
+      padding: 0 14px;
+      border-radius: 8px;
+      font-size: 13px;
       font-weight: 550;
-      letter-spacing: -0.01em;
       text-decoration: none;
       cursor: pointer;
       border: 1px solid transparent;
-      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
       font-family: inherit;
+      transition: transform 0.14s ease, background 0.15s ease, border-color 0.15s ease;
     }
-    .btn svg { width: 16px; height: 16px; flex-shrink: 0; }
-    .btn-primary {
-      background: var(--accent);
-      color: #ffffff;
-    }
-    .btn-primary:hover { background: var(--accent-hover); }
-    .btn-secondary {
-      background: var(--surface-alt);
-      color: var(--ink);
-      border-color: var(--border-strong);
-    }
-    .btn-secondary:hover { border-color: #464d61; background: #20242d; }
-    .btn-ghost {
-      background: transparent;
-      color: var(--ink-secondary);
-      border-color: var(--border);
-    }
+    .btn svg { width: 15px; height: 15px; flex-shrink: 0; }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-primary:hover { background: #6b28f0; transform: translateY(-1px); }
+    .btn-secondary { background: var(--surface); color: var(--ink); border-color: var(--border-strong); }
+    .btn-secondary:hover { background: var(--surface-2); }
+    .btn-ghost { background: transparent; color: var(--ink-2); border-color: var(--border); }
     .btn-ghost:hover { color: var(--ink); border-color: var(--border-strong); }
 
-    /* Compact Technical Spec Strip */
-    .spec-strip {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 1px;
-      background: var(--border);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-md);
-      overflow: hidden;
-      margin-top: 28px;
-    }
-    @media (min-width: 680px) {
-      .spec-strip { grid-template-columns: repeat(4, 1fr); }
-    }
-    .spec-cell {
-      background: var(--surface);
-      padding: 14px 16px;
-    }
-    .spec-label {
-      font-size: 11.5px;
-      color: var(--ink-muted);
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      margin-bottom: 4px;
-    }
-    .spec-val {
-      font-size: 13.5px;
-      font-weight: 600;
-      color: var(--ink);
-      font-family: var(--font-mono);
-    }
-
-    /* Toast feedback */
-    .toast {
-      margin-top: 12px;
-      min-height: 18px;
-      font-size: 12.5px;
-      color: var(--accent-text);
-      font-weight: 500;
-    }
-
-    /* Section Headings */
-    .section {
-      padding: 40px 0;
-      border-bottom: 1px solid var(--border);
-    }
-    .section-head {
-      display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      margin-bottom: 20px;
-      gap: 12px;
-    }
-    .section-title {
-      font-size: 16px;
-      font-weight: 600;
-      letter-spacing: -0.015em;
-      color: var(--ink);
-    }
-    .section-note {
-      font-size: 12.5px;
-      color: var(--ink-muted);
-    }
-
-    /* Two-column Install + QR */
-    .install-grid {
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: 16px;
-    }
-    @media (min-width: 720px) {
-      .install-grid { grid-template-columns: 1.5fr 1fr; }
-    }
-    .panel {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-lg);
+    .content {
       padding: 24px;
-    }
-    .step-list {
       display: flex;
       flex-direction: column;
       gap: 20px;
     }
-    .step {
+
+    /* Dashboard V28 StatsCards Row */
+    .stats-grid {
       display: grid;
-      grid-template-columns: 28px 1fr;
+      grid-template-columns: repeat(4, 1fr);
       gap: 14px;
-      align-items: start;
     }
-    .step-idx {
-      width: 24px;
-      height: 24px;
-      border-radius: var(--radius-sm);
-      background: var(--surface-alt);
-      border: 1px solid var(--border-strong);
-      color: var(--ink-secondary);
-      font-family: var(--font-mono);
-      font-size: 12px;
-      font-weight: 600;
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: transform 0.16s ease, border-color 0.16s ease;
+    }
+    .stat-card:hover {
+      transform: translateY(-3px);
+      border-color: rgba(124, 58, 255, 0.45);
+    }
+    .stat-top {
       display: flex;
       align-items: center;
-      justify-content: center;
-      margin-top: 2px;
+      justify-content: space-between;
+      color: var(--ink-2);
+      font-size: 12.5px;
+      font-weight: 500;
     }
-    .step strong {
-      display: block;
-      font-size: 13.5px;
-      font-weight: 600;
-      color: var(--ink);
-      margin-bottom: 2px;
+    .stat-icon {
+      width: 30px; height: 30px; border-radius: 8px;
+      background: var(--accent-soft);
+      color: var(--accent-text);
+      display: flex; align-items: center; justify-content: center;
     }
-    .step p {
-      font-size: 13px;
-      color: var(--ink-secondary);
-    }
-    .step code {
+    .stat-icon svg { width: 15px; height: 15px; }
+    .stat-val {
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.025em;
       font-family: var(--font-mono);
-      font-size: 12px;
-      padding: 1px 5px;
-      border-radius: 4px;
-      background: var(--surface-alt);
+      color: var(--ink);
+    }
+    .stat-meta {
+      font-size: 11.5px;
+      color: var(--ink-3);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .pill-ok {
+      color: #4ade80;
+      background: rgba(34, 197, 94, 0.12);
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-weight: 600;
+    }
+
+    /* Two-column Analytics & Download Grid */
+    .split-grid {
+      display: grid;
+      grid-template-columns: 1.45fr 1fr;
+      gap: 16px;
+    }
+    .card {
+      background: var(--surface);
       border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .card-title { font-size: 14px; font-weight: 600; color: var(--ink); }
+    .card-sub { font-size: 12px; color: var(--ink-3); }
+
+    /* Donut + Bar Mini Breakdown */
+    .insights-flex {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+    .bars-list {
+      flex: 1;
+      min-width: 190px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .bar-row {
+      display: grid;
+      grid-template-columns: 92px 1fr 42px;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+    }
+    .bar-lbl { color: var(--ink-2); }
+    .bar-track {
+      height: 6px;
+      background: var(--surface-2);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .bar-fill { height: 100%; border-radius: 999px; }
+    .bar-num {
+      text-align: right;
+      font-family: var(--font-mono);
+      font-weight: 600;
       color: var(--ink);
     }
 
-    .qr-panel {
+    /* Install & QR Grid */
+    .install-row {
+      display: grid;
+      grid-template-columns: 1.4fr 1fr;
+      gap: 16px;
+    }
+    .step-list { display: flex; flex-direction: column; gap: 14px; }
+    .step { display: grid; grid-template-columns: 24px 1fr; gap: 12px; align-items: start; }
+    .step-num {
+      width: 24px; height: 24px; border-radius: 6px;
+      background: var(--surface-2); border: 1px solid var(--border-strong);
+      color: var(--accent-text); font-family: var(--font-mono); font-size: 12px; font-weight: 600;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .step strong { display: block; font-size: 13px; color: var(--ink); }
+    .step span { font-size: 12.5px; color: var(--ink-2); }
+    .step code {
+      font-family: var(--font-mono); font-size: 11.5px;
+      padding: 1px 5px; border-radius: 4px; background: var(--surface-2); color: var(--accent-text);
+    }
+
+    .qr-box {
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
       text-align: center;
-      gap: 14px;
+      gap: 12px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
     }
     .qr-frame {
-      padding: 10px;
       background: #ffffff;
-      border-radius: var(--radius-md);
-      border: 1px solid var(--border-strong);
+      padding: 8px;
+      border-radius: 8px;
     }
-    .qr-frame img {
-      display: block;
-      width: 148px;
-      height: 148px;
-    }
-    .qr-caption {
-      font-size: 12.5px;
-      color: var(--ink-secondary);
-    }
-    .btn-sm {
-      height: 34px;
-      padding: 0 12px;
-      font-size: 12.5px;
-      border-radius: var(--radius-sm);
-    }
+    .qr-frame img { width: 128px; height: 128px; display: block; }
 
-    /* Feature Grid — crisp hairline separators */
-    .feat-grid {
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: 1px;
-      background: var(--border);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-lg);
-      overflow: hidden;
-    }
-    @media (min-width: 680px) {
-      .feat-grid { grid-template-columns: repeat(2, 1fr); }
-    }
-    .feat {
-      background: var(--surface);
-      padding: 22px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-    .feat-icon {
-      width: 30px;
-      height: 30px;
-      border-radius: 7px;
-      background: var(--accent-soft);
-      color: var(--accent-text);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      margin-bottom: 2px;
-    }
-    .feat-icon svg { width: 16px; height: 16px; }
-    .feat h3 {
-      font-size: 14px;
-      font-weight: 600;
-      color: var(--ink);
-      letter-spacing: -0.01em;
-    }
-    .feat p {
-      font-size: 13px;
-      color: var(--ink-secondary);
-      line-height: 1.55;
-    }
-
-    /* Footer */
-    .checksum-box {
+    .sha-bar {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
+      flex-wrap: wrap;
+      padding: 12px 16px;
+      border-radius: 10px;
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: var(--radius-md);
-      padding: 12px 16px;
-      margin-top: 16px;
-      flex-wrap: wrap;
-    }
-    .checksum-text {
       font-family: var(--font-mono);
       font-size: 12px;
-      color: var(--ink-secondary);
-      word-break: break-all;
+      color: var(--ink-2);
     }
-    .checksum-text strong { color: var(--ink); margin-right: 8px; }
+    .sha-bar strong { color: var(--ink); margin-right: 8px; }
 
-    footer {
-      padding-top: 32px;
+    .toast { font-size: 12.5px; color: var(--accent-text); min-height: 18px; }
+
+    /* Intro Animation Modal Preview (Duet-style smooth splash) */
+    .intro-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: #0f1115;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .intro-modal.open { display: flex; }
+    .intro-phone {
+      width: 100%;
+      max-width: 410px;
+      height: 680px;
+      border-radius: 28px;
+      background: #0f1115;
+      border: 1px solid #2e3342;
+      box-shadow: 0 32px 80px rgba(0, 0, 0, 0.78);
+      position: relative;
+      overflow: hidden;
+    }
+    .intro-waves {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.6s ease;
+    }
+    .intro-stage2 .intro-waves { opacity: 1; }
+    .intro-lockup {
+      position: absolute;
+      left: 50%;
+      top: 43%;
+      transform: translate(-50%, -50%) scale(1.22);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      transition: all 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+      z-index: 3;
+    }
+    .intro-stage2 .intro-lockup {
+      left: 24px;
+      top: 28px;
+      transform: translate(0, 0) scale(0.92);
+    }
+    .intro-wordmark {
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      color: #fff;
+      opacity: 0;
+      transform: translateX(16px);
+      transition: all 0.4s ease;
+    }
+    .intro-stage1 .intro-wordmark,
+    .intro-stage2 .intro-wordmark {
+      opacity: 1;
+      transform: translateX(0);
+    }
+    .intro-welcome {
+      position: absolute;
+      left: 24px;
+      right: 24px;
+      top: 108px;
+      z-index: 3;
+      opacity: 0;
+      transform: translateX(-34px);
+      transition: all 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.1s;
+    }
+    .intro-stage2 .intro-welcome {
+      opacity: 1;
+      transform: translateX(0);
+    }
+    .intro-welcome h2 { font-size: 28px; font-weight: 800; color: #fff; letter-spacing: -0.03em; }
+    .intro-welcome p { font-size: 13px; color: #d6daf0; margin-top: 4px; }
+    .intro-sheet {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: #1a1d24;
+      border-top: 1px solid #2e3342;
+      border-radius: 24px 24px 0 0;
+      padding: 28px 24px;
+      z-index: 3;
+      transform: translateY(100%);
+      transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
       display: flex;
       flex-direction: column;
-      gap: 12px;
-      font-size: 12.5px;
-      color: var(--ink-muted);
+      gap: 14px;
     }
-    @media (min-width: 680px) {
-      footer { flex-direction: row; justify-content: space-between; align-items: center; }
-    }
-    footer a {
-      color: var(--ink-secondary);
-      text-decoration: none;
-    }
-    footer a:hover { color: var(--ink); }
-    .footer-links { display: flex; gap: 18px; }
-    @media (max-width: 520px) {
-      .nav-links { display: none; }
-      .container { padding: 0 16px 48px; }
-      .navbar { margin-bottom: 32px; }
+    .intro-stage2 .intro-sheet { transform: translateY(0); }
+
+    @media (max-width: 920px) {
+      .app-shell { grid-template-columns: 1fr; }
+      .sidebar {
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        padding: 14px 16px;
+        gap: 12px;
+      }
+      .sidebar-nav { display: flex; flex-wrap: wrap; gap: 6px; }
+      .nav-group-label, .sidebar-foot { display: none; }
+      .nav-item { width: auto; padding: 7px 10px; }
+      .stats-grid { grid-template-columns: repeat(2, 1fr); }
+      .split-grid, .install-row { grid-template-columns: 1fr; }
     }
   </style>
 </head>
 <body>
-  <div class="container">
-    <!-- Top Navbar -->
-    <header class="navbar">
-      <a class="brand" href="./">
-        <span class="brand-mark" aria-hidden="true">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#7c3aff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M4 6l8 12 8-12"/>
+  <div class="app-shell">
+    <!-- Left Vertical Sidebar (Dashboard V28 Shell) -->
+    <aside class="sidebar">
+      <div>
+        <a class="brand" href="./">
+          <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true">
+            <circle cx="16" cy="16" r="15" fill="#f5f6fa"/>
+            <path d="M1 22 C11 24 14 7 31 9 L31 15 C18 13 15 30 1 28 Z" fill="#7c3aff"/>
+            <path d="M10 11 L16 21 L22 11" fill="none" stroke="#1a1d24" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
-        </span>
-        <span class="brand-name">VetMPR</span>
-      </a>
-      <nav class="nav-links" aria-label="Primary">
-        <a href="#install">इंस्टॉल गाइड</a>
-        <a href="#features">सुविधाएँ</a>
-        <a href="https://github.com/grace01498-boop/VetMPR-New/releases" target="_blank" rel="noopener">Releases</a>
-        <a href="https://github.com/grace01498-boop/VetMPR-New" target="_blank" rel="noopener">Source</a>
-      </nav>
-    </header>
-
-    <!-- Hero -->
-    <section class="hero">
-      <div class="status-line">
-        <span class="status-dot" aria-hidden="true"></span>
-        <span id="verBadge">Release v5.0 · Latest Stable</span>
-      </div>
-
-      <h1>मासिक पशुचिकित्सा MPR अब सीधे फ़ोटो से तैयार करें।</h1>
-      <p class="hero-sub">
-        राजस्थान पशुपालन विभाग के चारों आधिकारिक प्रपत्र — उपचार, टीकाकरण, कन्वेंशनल और सेक्स सॉर्टेड — स्वतः टोटल, मासिक रिकॉर्ड हिस्ट्री और A4 प्रिंट/PDF एक्सपोर्ट के साथ। कोई लॉगिन नहीं, कोई विज्ञापन नहीं।
-      </p>
-
-      <div class="actions">
-        <a id="primaryDl" class="btn btn-primary" href="https://github.com/grace01498-boop/VetMPR-New/releases/download/v5.0/VetMPR-v5.0.apk">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-            <polyline points="7 10 12 15 17 10"/>
-            <line x1="12" y1="15" x2="12" y2="3"/>
-          </svg>
-          <span>Download APK (<span id="dlVer">v5.0</span>)</span>
+          <div>
+            <span class="brand-title">VetMPR</span>
+            <span class="brand-sub">Workspace · 2025-26</span>
+          </div>
         </a>
 
-        <a class="btn btn-secondary" href="https://drive.google.com/file/d/1VmhiE3Gx8Cve9ZVyzgG_HEIoYdItUURX/view?usp=drivesdk" target="_blank" rel="noopener">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
-          </svg>
-          <span>Google Drive Mirror</span>
-        </a>
-
-        <button class="btn btn-ghost" id="copyBtn" type="button">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
-            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
-          </svg>
-          <span>Copy Link</span>
-        </button>
-
-        <button class="btn btn-ghost" id="waShareBtn" type="button">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="18" cy="5" r="3"/>
-            <circle cx="6" cy="12" r="3"/>
-            <circle cx="18" cy="19" r="3"/>
-            <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/>
-            <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
-          </svg>
-          <span>Share</span>
-        </button>
+        <div class="nav-group-label">Navigation</div>
+        <nav class="sidebar-nav" aria-label="Workspace Navigation">
+          <a class="nav-item active" href="#overview">
+            <span class="nav-item-left">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg>
+              <span>Dashboard</span>
+            </span>
+            <span class="nav-badge" id="navVerBadge">v5.0</span>
+          </a>
+          <a class="nav-item" href="#insights">
+            <span class="nav-item-left">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+              <span>Insights &amp; 4 Sheets</span>
+            </span>
+            <span class="nav-badge">4</span>
+          </a>
+          <a class="nav-item" href="#install">
+            <span class="nav-item-left">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <span>APK &amp; Install</span>
+            </span>
+          </a>
+          <button class="nav-item" type="button" onclick="openIntroPreview()">
+            <span class="nav-item-left">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+              <span>Welcome Intro</span>
+            </span>
+            <span class="nav-badge">Demo</span>
+          </button>
+          <a class="nav-item" href="https://github.com/grace01498-boop/VetMPR-New/releases" target="_blank" rel="noopener">
+            <span class="nav-item-left">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/></svg>
+              <span>Releases</span>
+            </span>
+          </a>
+        </nav>
       </div>
 
-      <div class="spec-strip">
-        <div class="spec-cell">
-          <div class="spec-label">Version</div>
-          <div class="spec-val" id="specVer">5.0</div>
+      <div class="sidebar-foot">
+        <div class="sidebar-foot-title">
+          <span class="dot-ok"></span>
+          <span>Signed Release Ready</span>
         </div>
-        <div class="spec-cell">
-          <div class="spec-label">Package Size</div>
-          <div class="spec-val" id="sizeBadge">~60 MB</div>
-        </div>
-        <div class="spec-cell">
-          <div class="spec-label">Platform</div>
-          <div class="spec-val">Android 7.0+</div>
-        </div>
-        <div class="spec-cell">
-          <div class="spec-label">Package ID</div>
-          <div class="spec-val">com.vetmpr.mpr</div>
-        </div>
+        <span class="sidebar-foot-meta" id="sideMeta">com.vetmpr.mpr · Android 7+</span>
       </div>
+    </aside>
 
-      <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    </section>
-
-    <!-- Install Section -->
-    <section class="section" id="install">
-      <div class="section-head">
-        <h2 class="section-title">Installation</h2>
-        <span class="section-note">Direct APK · No ZIP extraction required</span>
-      </div>
-
-      <div class="install-grid">
-        <div class="panel">
-          <div class="step-list">
-            <div class="step">
-              <div class="step-idx">1</div>
-              <div>
-                <strong>APK डाउनलोड करें</strong>
-                <p>ऊपर दिए गए <strong>Download APK</strong> बटन से सीधे <code>VetMPR-v5.0.apk</code> फ़ाइल डाउनलोड करें।</p>
-              </div>
-            </div>
-            <div class="step">
-              <div class="step-idx">2</div>
-              <div>
-                <strong>पहली बार अनुमति दें</strong>
-                <p>फ़ाइल खोलते समय यदि Android अनुमति माँगे, तो <code>Settings → Allow from this source</code> चालू करें।</p>
-              </div>
-            </div>
-            <div class="step">
-              <div class="step-idx">3</div>
-              <div>
-                <strong>Install और Open करें</strong>
-                <p>पुराने वर्ज़न के ऊपर भी यह सीधे अपडेट हो जाता है — आपका पहले से सेव किया हुआ डेटा सुरक्षित रहता है।</p>
-              </div>
-            </div>
-          </div>
+    <!-- Main Workspace Area -->
+    <main class="workspace">
+      <div class="topbar">
+        <div class="topbar-left">
+          <h1>Rajasthan Animal Husbandry — VetMPR</h1>
+          <p>फ़ोटो से चारों आधिकारिक MPR प्रपत्र भरें · स्वतः टोटल, मासिक रिकॉर्ड और A4 PDF</p>
         </div>
-
-        <div class="panel qr-panel">
-          <div class="qr-frame">
-            <img src="./qr.svg" alt="VetMPR Download QR Code" />
-          </div>
-          <div class="qr-caption">फ़ोन कैमरे से स्कैन करके खोलें</div>
-          <a class="btn btn-secondary btn-sm" href="./qr.png" download="VetMPR-Download-QR.png">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-              <polyline points="7 10 12 15 17 10"/>
-              <line x1="12" y1="15" x2="12" y2="3"/>
-            </svg>
-            <span>Download QR (PNG)</span>
+        <div class="topbar-actions">
+          <button class="btn btn-secondary" type="button" onclick="openIntroPreview()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+            <span>Preview Welcome UI</span>
+          </button>
+          <a id="primaryDl" class="btn btn-primary" href="https://github.com/grace01498-boop/VetMPR-New/releases/download/v5.0/VetMPR-v5.0.apk">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span>Download APK (<span id="dlVer">v5.0</span>)</span>
           </a>
         </div>
       </div>
-    </section>
 
-    <!-- Features Section -->
-    <section class="section" id="features">
-      <div class="section-head">
-        <h2 class="section-title">Core Capabilities</h2>
-        <span class="section-note">Official 2025-26 proforma structure</span>
-      </div>
+      <div class="content" id="overview">
+        <!-- 4 SaaS StatsCards -->
+        <section class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-top">
+              <span>Latest Release</span>
+              <span class="stat-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+              </span>
+            </div>
+            <div class="stat-val" id="specVer">v5.0</div>
+            <div class="stat-meta"><span class="pill-ok">Active</span><span>Direct APK · No ZIP</span></div>
+          </div>
 
-      <div class="feat-grid">
-        <div class="feat">
-          <div class="feat-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="3" y="3" width="7" height="7" rx="1"/>
-              <rect x="14" y="3" width="7" height="7" rx="1"/>
-              <rect x="3" y="14" width="7" height="7" rx="1"/>
-              <rect x="14" y="14" width="7" height="7" rx="1"/>
+          <div class="stat-card">
+            <div class="stat-top">
+              <span>Package Size</span>
+              <span class="stat-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+              </span>
+            </div>
+            <div class="stat-val" id="sizeBadge">~60 MB</div>
+            <div class="stat-meta"><span>Android 7.0+ (minSdk 24)</span></div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-top">
+              <span>MPR Proformas</span>
+              <span class="stat-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg>
+              </span>
+            </div>
+            <div class="stat-val">4 + 1</div>
+            <div class="stat-meta"><span>Treatment · Vacc · AI · Archive</span></div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-top">
+              <span>AI Photo Parser</span>
+              <span class="stat-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+              </span>
+            </div>
+            <div class="stat-val">2-Pass</div>
+            <div class="stat-meta"><span class="pill-ok">Auto-Check</span><span>Cloud + Offline AI</span></div>
+          </div>
+        </section>
+
+        <!-- Dashboard V28 Insights Row (SVG Trend Line/Area Graph + Donut Progress Breakdown) -->
+        <section class="split-grid" id="insights">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <div class="card-title">Monthly MPR Activity Trend</div>
+                <div class="card-sub">उदाहरण: Apr–Dec मासिक केस व टीकाकरण प्रगति</div>
+              </div>
+              <span class="nav-badge" style="color:var(--accent-text);border-color:rgba(124,58,255,0.4);">FY 2025-26</span>
+            </div>
+            <svg viewBox="0 0 460 150" width="100%" height="150" role="img" aria-label="Monthly MPR Trend">
+              <defs>
+                <linearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#7c3aff" stop-opacity="0.34"/>
+                  <stop offset="100%" stop-color="#7c3aff" stop-opacity="0.0"/>
+                </linearGradient>
+              </defs>
+              <line x1="20" y1="30" x2="440" y2="30" stroke="#262b38" stroke-dasharray="3 4"/>
+              <line x1="20" y1="70" x2="440" y2="70" stroke="#262b38" stroke-dasharray="3 4"/>
+              <line x1="20" y1="110" x2="440" y2="110" stroke="#262b38" stroke-dasharray="3 4"/>
+              <path d="M24,116 C64,104 82,82 126,86 C172,90 198,54 242,60 C286,66 318,38 358,42 C398,46 418,22 438,24 L438,128 L24,128 Z" fill="url(#areaGrad)"/>
+              <path d="M24,116 C64,104 82,82 126,86 C172,90 198,54 242,60 C286,66 318,38 358,42 C398,46 418,22 438,24" fill="none" stroke="#8b5cf6" stroke-width="2.5" stroke-linecap="round"/>
+              <circle cx="126" cy="86" r="4" fill="#0f1115" stroke="#a78bfa" stroke-width="2"/>
+              <circle cx="242" cy="60" r="4" fill="#0f1115" stroke="#a78bfa" stroke-width="2"/>
+              <circle cx="358" cy="42" r="4" fill="#0f1115" stroke="#a78bfa" stroke-width="2"/>
+              <circle cx="438" cy="24" r="4.5" fill="#7c3aff" stroke="#ffffff" stroke-width="2"/>
+              <g fill="#6e7689" font-size="10.5" font-family="ui-monospace, monospace">
+                <text x="20" y="144">Apr</text><text x="80" y="144">May</text><text x="142" y="144">Jun</text>
+                <text x="204" y="144">Jul</text><text x="266" y="144">Aug</text><text x="328" y="144">Sep</text>
+                <text x="386" y="144">Oct</text><text x="424" y="144">Dec</text>
+              </g>
             </svg>
           </div>
-          <h3>चार अलग आधिकारिक प्रपत्र</h3>
-          <p>1. उपचार (24 कॉलम) · 2. टीकाकरण (32 कॉलम) · 3. कन्वेंशनल AI · 4. सेक्स सॉर्टेड AI — हर शीट के सभी टोटल और बैलेंस अपने-आप कैलकुलेट होते हैं।</p>
-        </div>
 
-        <div class="feat">
-          <div class="feat-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
-              <circle cx="12" cy="13" r="4"/>
-            </svg>
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <div class="card-title">4 Official Proformas</div>
+                <div class="card-sub">ऑटो-कैलकुलेशन व रफ़ फोटो एंट्री</div>
+              </div>
+              <span class="nav-badge">1,252</span>
+            </div>
+            <div class="insights-flex">
+              <svg width="96" height="96" viewBox="0 0 100 100" aria-hidden="true">
+                <circle cx="50" cy="50" r="38" fill="none" stroke="#232732" stroke-width="11"/>
+                <circle cx="50" cy="50" r="38" fill="none" stroke="#22c55e" stroke-width="11" stroke-dasharray="168 240" stroke-linecap="round" transform="rotate(-90 50 50)"/>
+                <circle cx="50" cy="50" r="38" fill="none" stroke="#7c3aff" stroke-width="11" stroke-dasharray="40 240" stroke-linecap="round" transform="rotate(165 50 50)"/>
+                <circle cx="50" cy="50" r="38" fill="none" stroke="#6366f1" stroke-width="11" stroke-dasharray="22 240" stroke-linecap="round" transform="rotate(230 50 50)"/>
+                <text x="50" y="48" text-anchor="middle" fill="#f4f5f8" font-size="14" font-weight="700" font-family="ui-monospace, monospace">4/4</text>
+                <text x="50" y="62" text-anchor="middle" fill="#6e7689" font-size="9.5">SHEETS</text>
+              </svg>
+              <div class="bars-list">
+                <div class="bar-row"><span class="bar-lbl">1. उपचार</span><div class="bar-track"><div class="bar-fill" style="width:48%;background:#7c3aff;"></div></div><span class="bar-num">150</span></div>
+                <div class="bar-row"><span class="bar-lbl">2. टीकाकरण</span><div class="bar-track"><div class="bar-fill" style="width:94%;background:#22c55e;"></div></div><span class="bar-num">987</span></div>
+                <div class="bar-row"><span class="bar-lbl">3. कन्वेंशन</span><div class="bar-track"><div class="bar-fill" style="width:32%;background:#6366f1;"></div></div><span class="bar-num">72</span></div>
+                <div class="bar-row"><span class="bar-lbl">4. सेक्स सॉर्ट</span><div class="bar-track"><div class="bar-fill" style="width:22%;background:#c084fc;"></div></div><span class="bar-num">43</span></div>
+              </div>
+            </div>
           </div>
-          <h3>Photo-to-MPR AI Scanner</h3>
-          <p>रफ़ रजिस्टर या छपे हुए प्रपत्र की फ़ोटो अपलोड करते ही Server AI और ऑफ़लाइन टेबल रीडर सही खानों में डेटा भरकर 2-Pass जाँच करता है।</p>
-        </div>
+        </section>
 
-        <div class="feat">
-          <div class="feat-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
-              <line x1="16" y1="2" x2="16" y2="6"/>
-              <line x1="8" y1="2" x2="8" y2="6"/>
-              <line x1="3" y1="10" x2="21" y2="10"/>
-            </svg>
+        <!-- Install + Mirrors + QR Section -->
+        <section class="install-row" id="install">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <div class="card-title">APK Installation &amp; Mirrors</div>
+                <div class="card-sub">पुराने वर्ज़न के ऊपर सीधे अपडेट — डेटा सुरक्षित</div>
+              </div>
+            </div>
+            <div class="step-list">
+              <div class="step">
+                <div class="step-num">1</div>
+                <div><strong>Direct Signed APK डाउनलोड करें</strong><span>ऊपर पर्पल <code>Download APK</code> बटन या नीचे Google Drive मिरर का उपयोग करें।</span></div>
+              </div>
+              <div class="step">
+                <div class="step-num">2</div>
+                <div><strong>पहली बार अनुमति दें</strong><span>फ़ाइल टैप करने पर यदि Android पूछे तो <code>Settings → Allow from this source</code> चालू करें।</span></div>
+              </div>
+              <div class="step">
+                <div class="step-num">3</div>
+                <div><strong>Install &amp; Open</strong><span>मासिक हिस्ट्री (<code>5. रिकॉर्ड</code>), PDF प्रिंट व ऑनलाइन पोर्टल Auto-Fill तुरंत उपयोग करें।</span></div>
+              </div>
+            </div>
+            <div class="topbar-actions" style="padding-top:4px;">
+              <a class="btn btn-secondary" href="https://drive.google.com/file/d/1VmhiE3Gx8Cve9ZVyzgG_HEIoYdItUURX/view?usp=drivesdk" target="_blank" rel="noopener">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                <span>Google Drive Mirror</span>
+              </a>
+              <button class="btn btn-ghost" id="copyBtn" type="button">Copy Link</button>
+              <button class="btn btn-ghost" id="waShareBtn" type="button">WhatsApp Share</button>
+            </div>
           </div>
-          <h3>मासिक रिकॉर्ड हिस्ट्री (Archive)</h3>
-          <p>प्रत्येक माह की MPR अपने-आप सेव होती रहती है। किसी भी तारीख या माह (जैसे जून या फरवरी) को चुनकर पुरानी रिपोर्ट तुरंत खोलें या प्रिंट करें।</p>
-        </div>
 
-        <div class="feat">
-          <div class="feat-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-              <polyline points="14 2 14 8 20 8"/>
-              <line x1="16" y1="13" x2="8" y2="13"/>
-              <line x1="16" y1="17" x2="8" y2="17"/>
-            </svg>
+          <div class="qr-box">
+            <div class="qr-frame">
+              <img src="./qr.svg" alt="VetMPR Download QR Code" />
+            </div>
+            <span class="card-sub">फ़ोन कैमरे से स्कैन करके डाउनलोड करें</span>
+            <a class="btn btn-secondary" href="./qr.png" download="VetMPR-Download-QR.png" style="height:34px;font-size:12.5px;">Download QR (PNG)</a>
           </div>
-          <h3>Print, PDF &amp; Security</h3>
-          <p>हस्ताक्षर व मुहर सहित A4 PDF, वार्षिक Apr–Mar रिपोर्ट, ऑनलाइन पोर्टल Auto-Fill, AES-256-GCM एन्क्रिप्शन और 1-Tap Undo सपोर्ट।</p>
+        </section>
+
+        <!-- SHA-256 & Disclaimer Footer -->
+        <div class="sha-bar">
+          <span><strong>SHA-256</strong><span id="shaVal">b57c60e5afea33c440ef77ae0860286d8d5c2643dec2f1eb0d8144734b9f96ee</span></span>
+          <button class="btn btn-ghost" id="copyShaBtn" type="button" style="height:30px;font-size:12px;">Copy Hash</button>
         </div>
+        <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+        <footer style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--ink-3);padding-top:4px;">
+          <span>स्वतंत्र सहायक टूल — राजस्थान सरकार या Google Play का आधिकारिक ऐप नहीं है।</span>
+          <a href="https://github.com/grace01498-boop/VetMPR-New" target="_blank" rel="noopener" style="color:var(--accent-text);text-decoration:none;">github.com/grace01498-boop/VetMPR-New</a>
+        </footer>
+      </div>
+    </main>
+  </div>
+
+  <!-- Live Welcome Back Intro Modal Preview -->
+  <div class="intro-modal" id="introModal" role="dialog" aria-modal="true" aria-label="App Entry Animation Preview">
+    <div class="intro-phone" id="introPhone">
+      <svg class="intro-waves" viewBox="0 0 410 340" preserveAspectRatio="none" width="100%" height="340">
+        <defs>
+          <linearGradient id="iw1" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#1f1642"/><stop offset="100%" stop-color="#3e248c"/></linearGradient>
+          <linearGradient id="iw2" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#7c3aff" stop-opacity="0.55"/><stop offset="100%" stop-color="#6366f1" stop-opacity="0.40"/></linearGradient>
+        </defs>
+        <path d="M0,0 L410,0 L410,210 C280,270 140,140 0,245 Z" fill="url(#iw1)"/>
+        <path d="M0,155 C115,95 260,260 410,165 L410,260 C255,320 120,185 0,265 Z" fill="url(#iw2)"/>
+        <path d="M0,225 C145,155 285,290 410,210" fill="none" stroke="#a78bfa" stroke-opacity="0.55" stroke-width="2"/>
+      </svg>
+
+      <div class="intro-lockup">
+        <svg width="46" height="46" viewBox="0 0 32 32">
+          <circle cx="16" cy="16" r="15" fill="#f5f6fa"/>
+          <path d="M1 22 C11 24 14 7 31 9 L31 15 C18 13 15 30 1 28 Z" fill="#7c3aff"/>
+          <path d="M10 11 L16 21 L22 11" fill="none" stroke="#1a1d24" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span class="intro-wordmark">VetMPR</span>
       </div>
 
-      <div class="checksum-box">
-        <span class="checksum-text"><strong>SHA-256</strong><span id="shaVal">Auto-synced from GitHub Release</span></span>
-        <button class="btn btn-ghost btn-sm" id="copyShaBtn" type="button" style="display:none;">Copy Hash</button>
+      <div class="intro-welcome">
+        <h2>Welcome Back</h2>
+        <p>Pick up right where you left off · राजस्थान पशुपालन MPR</p>
       </div>
-    </section>
 
-    <footer>
-      <div>
-        स्वतंत्र सहायक टूल — राजस्थान सरकार या Google Play का आधिकारिक ऐप नहीं है।
+      <div class="intro-sheet">
+        <div style="font-size:14px;font-weight:600;color:#f4f5f8;">वर्कस्पेस तैयार है</div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;font-size:12px;color:#a0a8ba;text-align:center;">
+          <div style="background:#232732;border:1px solid #323746;border-radius:8px;padding:10px 6px;">4 प्रपत्र</div>
+          <div style="background:#232732;border:1px solid #323746;border-radius:8px;padding:10px 6px;">Photo AI</div>
+          <div style="background:#232732;border:1px solid #323746;border-radius:8px;padding:10px 6px;">मासिक रिकॉर्ड</div>
+        </div>
+        <button class="btn btn-primary" type="button" onclick="closeIntroPreview()" style="width:100%;height:42px;">Enter Workspace</button>
+        <button class="btn btn-ghost" type="button" onclick="runIntroSequence()" style="width:100%;height:34px;font-size:12px;">Replay Entry Animation</button>
       </div>
-      <div class="footer-links">
-        <a href="https://github.com/grace01498-boop/VetMPR-New" target="_blank" rel="noopener">GitHub</a>
-        <a href="https://github.com/grace01498-boop/VetMPR-New/releases" target="_blank" rel="noopener">All Releases</a>
-        <a href="https://drive.google.com/file/d/1VmhiE3Gx8Cve9ZVyzgG_HEIoYdItUURX/view?usp=drivesdk" target="_blank" rel="noopener">Drive Mirror</a>
-      </div>
-    </footer>
+    </div>
   </div>
 
   <script>
@@ -655,21 +811,36 @@
       setTimeout(() => { if (el.textContent === msg) el.textContent = ''; }, 3000);
     }
 
+    let t1, t2;
+    function runIntroSequence() {
+      clearTimeout(t1); clearTimeout(t2);
+      const p = document.getElementById('introPhone');
+      p.classList.remove('intro-stage1', 'intro-stage2');
+      t1 = setTimeout(() => p.classList.add('intro-stage1'), 420);
+      t2 = setTimeout(() => p.classList.add('intro-stage2'), 1020);
+    }
+    function openIntroPreview() {
+      document.getElementById('introModal').classList.add('open');
+      runIntroSequence();
+    }
+    function closeIntroPreview() {
+      clearTimeout(t1); clearTimeout(t2);
+      document.getElementById('introModal').classList.remove('open');
+    }
+
     document.getElementById('copyBtn').addEventListener('click', async () => {
       try {
         await navigator.clipboard.writeText(PAGE_URL);
-        showToast('Download link copied to clipboard.');
+        showToast('Download link copied.');
       } catch (_e) {
         prompt('Copy link:', PAGE_URL);
       }
     });
 
     document.getElementById('waShareBtn').addEventListener('click', () => {
-      const text = `VetMPR Android App (Direct APK Download):\n${PAGE_URL}`;
-      window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+      window.open(`https://wa.me/?text=${encodeURIComponent('VetMPR Android APK Download:\n' + PAGE_URL)}`, '_blank', 'noopener');
     });
 
-    // Dynamically sync latest release metadata from GitHub Releases
     fetch('https://api.github.com/repos/grace01498-boop/VetMPR-New/releases/latest', {
       headers: { 'Accept': 'application/vnd.github+json' }
     })
@@ -679,29 +850,23 @@
         const apk = rel.assets.find(a => a.name && a.name.toLowerCase().endsWith('.apk'));
         if (!apk || !apk.browser_download_url) return;
         document.getElementById('primaryDl').href = apk.browser_download_url;
-        document.getElementById('verBadge').textContent = `Release ${rel.tag_name} · Latest Stable`;
         document.getElementById('dlVer').textContent = rel.tag_name;
-        document.getElementById('specVer').textContent = rel.tag_name.replace(/^v/i, '');
+        document.getElementById('specVer').textContent = rel.tag_name;
+        document.getElementById('navVerBadge').textContent = rel.tag_name;
         if (apk.size) {
-          const mb = (apk.size / (1024 * 1024)).toFixed(1);
-          document.getElementById('sizeBadge').textContent = `${mb} MB`;
+          document.getElementById('sizeBadge').textContent = `${(apk.size / (1024 * 1024)).toFixed(1)} MB`;
         }
         if (apk.digest) {
           const hash = String(apk.digest).replace(/^sha256:/i, '');
           document.getElementById('shaVal').textContent = hash;
-          const copySha = document.getElementById('copyShaBtn');
-          copySha.style.display = 'inline-flex';
-          copySha.onclick = async () => {
-            try {
-              await navigator.clipboard.writeText(hash);
-              showToast('SHA-256 checksum copied.');
-            } catch (_e) {}
+          const b = document.getElementById('copyShaBtn');
+          b.style.display = 'inline-flex';
+          b.onclick = async () => {
+            try { await navigator.clipboard.writeText(hash); showToast('SHA-256 copied.'); } catch (_e) {}
           };
         }
       })
-      .catch(() => {
-        document.getElementById('primaryDl').href = FALLBACK_URL;
-      });
+      .catch(() => { document.getElementById('primaryDl').href = FALLBACK_URL; });
   </script>
 </body>
 </html>
