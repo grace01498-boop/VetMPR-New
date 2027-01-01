@@ -9,6 +9,8 @@ import androidx.compose.runtime.compositionLocalOf
 
 val LocalIsDarkTheme = compositionLocalOf { true }
 
+private val ColorWhite = androidx.compose.ui.graphics.Color(0xFFFFFFFF)
+
 /** Single unified VetMPR v5.0 Theme: Obsidian Black (#0F1115) + Charcoal (#1A1D24) + Purple (#7C3AFF). */
 private val BlackCharcoalPurpleScheme = darkColorScheme(
     primary = PurplePrimary,
@@ -35,8 +37,6 @@ private val BlackCharcoalPurpleScheme = darkColorScheme(
     errorContainer = AlertRedContainer,
     onErrorContainer = AlertOnRedContainer
 )
-
-private val ColorWhite = androidx.compose.ui.graphics.Color(0xFFFFFFFF)
 
 val VetMprShapes = Shapes(
     extraSmall = Radii.SmallShape,
