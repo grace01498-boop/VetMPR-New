@@ -1,67 +1,42 @@
 package com.vetmpr.mpr.ui.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 
-val LocalIsDarkTheme = compositionLocalOf { false }
+val LocalIsDarkTheme = compositionLocalOf { true }
 
-private val LightColorScheme = lightColorScheme(
-    primary = NavyPrimary,
-    onPrimary = NavyOnPrimary,
-    primaryContainer = NavyPrimaryContainer,
-    onPrimaryContainer = NavyOnPrimaryContainer,
-    secondary = AmberSecondary,
-    onSecondary = AmberOnSecondary,
-    secondaryContainer = AmberSecondaryContainer,
-    onSecondaryContainer = AmberOnSecondaryContainer,
-    tertiary = EmeraldTertiary,
-    onTertiary = EmeraldOnTertiary,
-    tertiaryContainer = EmeraldTertiaryContainer,
-    onTertiaryContainer = EmeraldOnTertiaryContainer,
-    background = PaperBackground,
-    onBackground = InkOnSurface,
-    surface = PaperSurface,
-    onSurface = InkOnSurface,
-    surfaceVariant = PaperSurfaceVariant,
-    onSurfaceVariant = SlateOnSurfaceVariant,
-    outline = LedgerOutline,
-    outlineVariant = LedgerOutlineVariant,
-    error = AlertRed,
-    errorContainer = AlertRedContainer,
-    onErrorContainer = AlertOnRedContainer
-)
-
-private val DarkColorScheme = darkColorScheme(
-    primary = DarkPrimary,
-    onPrimary = DarkOnPrimary,
-    primaryContainer = DarkPrimaryContainer,
-    onPrimaryContainer = DarkOnPrimaryContainer,
+/** Single unified VetMPR v5.0 Theme: Obsidian Black (#0F1115) + Charcoal (#1A1D24) + Purple (#7C3AFF). */
+private val BlackCharcoalPurpleScheme = darkColorScheme(
+    primary = PurplePrimary,
+    onPrimary = ColorWhite,
+    primaryContainer = PurpleContainer,
+    onPrimaryContainer = OnPurpleContainer,
     secondary = DarkSecondary,
     onSecondary = DarkOnSecondary,
     secondaryContainer = DarkSecondaryContainer,
     onSecondaryContainer = DarkOnSecondaryContainer,
-    tertiary = DarkTertiary,
+    tertiary = EmeraldAccent,
     onTertiary = DarkOnTertiary,
-    tertiaryContainer = DarkTertiaryContainer,
-    onTertiaryContainer = DarkOnTertiaryContainer,
-    background = DarkBackground,
-    onBackground = DarkOnSurface,
-    surface = DarkSurface,
-    onSurface = DarkOnSurface,
-    surfaceVariant = DarkSurfaceVariant,
-    onSurfaceVariant = DarkOnSurfaceVariant,
-    outline = DarkOutline,
-    outlineVariant = DarkOutlineVariant,
+    tertiaryContainer = EmeraldContainer,
+    onTertiaryContainer = OnEmeraldContainer,
+    background = ObsidianBackground,
+    onBackground = CrispOnSurface,
+    surface = CharcoalSurface,
+    onSurface = CrispOnSurface,
+    surfaceVariant = CharcoalSurfaceElevated,
+    onSurfaceVariant = MutedOnSurfaceVariant,
+    outline = CharcoalOutline,
+    outlineVariant = CharcoalOutlineVariant,
     error = AlertRed,
     errorContainer = AlertRedContainer,
     onErrorContainer = AlertOnRedContainer
 )
+
+private val ColorWhite = androidx.compose.ui.graphics.Color(0xFFFFFFFF)
 
 val VetMprShapes = Shapes(
     extraSmall = Radii.SmallShape,
@@ -73,13 +48,13 @@ val VetMprShapes = Shapes(
 
 @Composable
 fun VetMprTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    darkTheme: Boolean = true,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
-    CompositionLocalProvider(LocalIsDarkTheme provides darkTheme) {
+    // Previous theme removed — always render unified Black + Charcoal + Purple theme
+    CompositionLocalProvider(LocalIsDarkTheme provides true) {
         MaterialTheme(
-            colorScheme = colorScheme,
+            colorScheme = BlackCharcoalPurpleScheme,
             typography = VetMprTypography,
             shapes = VetMprShapes,
             content = content

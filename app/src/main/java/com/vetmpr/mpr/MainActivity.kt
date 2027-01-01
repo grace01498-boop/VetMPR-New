@@ -40,12 +40,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val ctx = LocalContext.current
             var themeMode by remember { mutableStateOf(ThemePrefs.load(ctx)) }
-            val useDark = when (themeMode) {
-                ThemeMode.SYSTEM -> isSystemInDarkTheme()
-                ThemeMode.LIGHT -> false
-                ThemeMode.DARK -> true
-            }
-            VetMprTheme(darkTheme = useDark) {
+            VetMprTheme(darkTheme = true) {
                 if (lockedState.value) {
                     PinLockScreen(onUnlocked = { lockedState.value = false })
                 } else {

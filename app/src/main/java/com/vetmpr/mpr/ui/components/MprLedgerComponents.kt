@@ -402,11 +402,11 @@ fun SwipeLedgerHint() {
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             LegendDot(
-                color = if (isSystemInDarkTheme()) AiFilledCellDark else AiFilledCellLight,
+                color = if (LocalIsDarkTheme.current) AiFilledCellDark else AiFilledCellLight,
                 label = "AI Filled"
             )
             LegendDot(
-                color = if (isSystemInDarkTheme()) AutoCalcCellDark else AutoCalcCellLight,
+                color = if (LocalIsDarkTheme.current) AutoCalcCellDark else AutoCalcCellLight,
                 label = "Auto Total"
             )
         }

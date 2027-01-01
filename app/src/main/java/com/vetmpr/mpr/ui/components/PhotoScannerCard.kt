@@ -256,8 +256,8 @@ fun PhotoScannerCard(
             if (serverProxyActive) {
                 Surface(
                     shape = RoundedCornerShape(20.dp),
-                    color = Color(0xFFE8F5E9),
-                    border = BorderStroke(1.dp, Color(0xFFA5D6A7))
+                    color = Color(0xFF142E24),
+                    border = BorderStroke(1.dp, Color(0xFF34D399).copy(alpha = 0.55f))
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -268,7 +268,7 @@ fun PhotoScannerCard(
                             modifier = Modifier
                                 .size(8.dp)
                                 .clip(CircleShape)
-                                .background(if (isTestingKey) Color(0xFFF59E0B) else Color(0xFF16A34A))
+                                .background(if (isTestingKey) Color(0xFFF59E0B) else Color(0xFF34D399))
                         )
                         Text(
                             text = if (isTestingKey) {
@@ -277,15 +277,15 @@ fun PhotoScannerCard(
                                 "Server AI चालू है — Key सर्वर पर सुरक्षित है, बार-बार नहीं माँगेगा!"
                             },
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = Color(0xFF1B5E20)
+                            color = Color(0xFFD1FAE5)
                         )
                     }
                 }
             } else if (geminiSaved) {
                 Surface(
                     shape = RoundedCornerShape(20.dp),
-                    color = Color(0xFFE8F5E9),
-                    border = BorderStroke(1.dp, Color(0xFFA5D6A7))
+                    color = Color(0xFF142E24),
+                    border = BorderStroke(1.dp, Color(0xFF34D399).copy(alpha = 0.55f))
                 ) {
                     Row(
                         modifier = Modifier
@@ -300,8 +300,8 @@ fun PhotoScannerCard(
                                 .background(
                                     when {
                                         isTestingKey -> Color(0xFFF59E0B)
-                                        keyVerified -> Color(0xFF16A34A)
-                                        else -> Color(0xFF0284C7)
+                                        keyVerified -> Color(0xFF34D399)
+                                        else -> Color(0xFFA78BFA)
                                     }
                                 )
                         )
@@ -312,7 +312,7 @@ fun PhotoScannerCard(
                                 else -> "AI Ready ($maskedKey) — Key स्थायी रूप से सेव है"
                             },
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = Color(0xFF1B5E20)
+                            color = Color(0xFFD1FAE5)
                         )
                     }
                 }

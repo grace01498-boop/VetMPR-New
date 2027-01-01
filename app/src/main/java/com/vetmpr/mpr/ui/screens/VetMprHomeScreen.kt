@@ -404,8 +404,8 @@ fun VetMprHomeScreen(
                 if (state.canUndo) {
                     Surface(
                         shape = Radii.MediumShape,
-                        color = Color(0xFFFFF8E1),
-                        border = BorderStroke(1.dp, Color(0xFFFFE082)),
+                        color = Color(0xFF2B2212),
+                        border = BorderStroke(1.dp, Color(0xFFF5B74C).copy(alpha = 0.55f)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = Grid.Base)
@@ -420,7 +420,7 @@ fun VetMprHomeScreen(
                             Text(
                                 text = state.undoLabel.ifBlank { "पिछला डेटा वापस लाएं" },
                                 style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                                color = Color(0xFF795500),
+                                color = Color(0xFFFDE68A),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
@@ -433,13 +433,13 @@ fun VetMprHomeScreen(
                                 Icon(
                                     imageVector = Icons.Default.Undo,
                                     contentDescription = "Undo",
-                                    tint = Color(0xFFB45309),
+                                    tint = Color(0xFFF5B74C),
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(Grid.Half))
                                 Text(
                                     text = "वापस लाएं",
-                                    color = Color(0xFFB45309),
+                                    color = Color(0xFFF5B74C),
                                     fontWeight = FontWeight.Bold,
                                     style = MaterialTheme.typography.labelMedium
                                 )
@@ -789,7 +789,7 @@ private fun BrandTopBar(
                                 border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.32f))
                             ) {
                                 Text(
-                                    text = "v4.2",
+                                    text = "v5.0",
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                     color = Color.White,
                                     modifier = Modifier.padding(horizontal = Grid.Unit, vertical = 2.dp)

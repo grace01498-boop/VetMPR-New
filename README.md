@@ -1,13 +1,13 @@
-# VetMPR v4.2 (2025-26)
+# VetMPR v5.0 (2025-26)
 
-राजस्थान पशुपालन विभाग की मासिक प्रगति रिपोर्ट (**MPR**) के **चारों आधिकारिक प्रपत्र** (उपचार, टीकाकरण, कन्वेंशनल और सेक्स सॉर्टेड) अब सिर्फ़ **फ़ोटो** से भरें — अपने-आप टोटल, मासिक रिकॉर्ड (`रिकॉर्ड` टैब), प्रिंट/PDF और **Dark Olive** प्रीमियम UI के साथ।
+राजस्थान पशुपालन विभाग की मासिक प्रगति रिपोर्ट (**MPR**) के **चारों आधिकारिक प्रपत्र** (उपचार, टीकाकरण, कन्वेंशनल और सेक्स सॉर्टेड) अब सिर्फ़ **फ़ोटो** से भरें — एक्सक्लूसिव **Black (`#0F1115`) • Charcoal (`#1A1D24`) • Electric Purple (`#7C3AFF`)** डार्क थीम, अपने-आप टोटल, मासिक रिकॉर्ड (`रिकॉर्ड` टैब) और प्रिंट/PDF के साथ।
 
 > **सीधा APK डाउनलोड (बिना ZIP खोले • 100% Free • No Login)**
 
 | डाउनलोड माध्यम | लिंक |
 | --- | --- |
 | **🌐 डाउनलोड वेबसाइट (QR कोड सहित)** | **[grace01498-boop.github.io/VetMPR-New](https://grace01498-boop.github.io/VetMPR-New/)** |
-| **⬇️ सीधा Android APK (`VetMPR-v4.2.apk`, ~60 MB)** | **[Direct APK Download (v4.2)](https://github.com/grace01498-boop/VetMPR-New/releases/download/v4.2/VetMPR-v4.2.apk)** |
+| **⬇️ सीधा Android APK (`VetMPR-v5.0.apk`, ~60 MB)** | **[Direct APK Download (v5.0)](https://github.com/grace01498-boop/VetMPR-New/releases/download/v5.0/VetMPR-v5.0.apk)** |
 | **📁 Google Drive Mirror (Public Link)** | **[Google Drive से डाउनलोड करें](https://drive.google.com/file/d/1VmhiE3Gx8Cve9ZVyzgG_HEIoYdItUURX/view?usp=drivesdk)** |
 | **📋 सभी रिलीज़ वर्ज़न** | **[GitHub Releases](https://github.com/grace01498-boop/VetMPR-New/releases)** |
 
@@ -17,7 +17,7 @@
   <sub>फ़ोन कैमरे से स्कैन करके सीधा डाउनलोड पेज खोलें</sub>
 </p>
 
-## मुख्य सुविधाएँ (`v4.2` • `versionCode = 18`)
+## मुख्य सुविधाएँ (`v5.0` • `versionCode = 19`)
 
 - **5-टैब लेआउट (आधिकारिक क्रम):**
   1. **उपचार (Treatment)** — 4 तालिकाएँ (24 आधिकारिक कॉलम + कैंप + आउटब्रेक + मासिक सारांश)
@@ -25,15 +25,14 @@
   3. **कन्वेंशनल AI (Conventional)** — ब्रीड-वाइज़ AI, PD, Calving, शुल्क, लाभार्थी व Bharat Pashudhan
   4. **सेक्स सॉर्टेड AI (Sex Sorted)** — Net Balance, शुल्क व लाभार्थी ऑटो-टोटल
   5. **रिकॉर्ड (Monthly History Archive)** — हर माह की MPR ऑटो-सेव; तारीख या माह (जैसे `16 June` या `February`) डालकर तुरंत निकालें, खोलें या PDF/प्रिंट करें
+- **Unified Black • Charcoal • Purple Theme:** पुरानी थीम हटाकर पूरा ऐप अब `#0F1115` Obsidian Black, `#1A1D24` Charcoal और `#7C3AFF` Electric Purple एक्सेंट में।
 - **Photo-Only Entry + Smart AI:** कैमरा या गैलरी से फ़ोटो अपलोड करके रफ़ डायरी व छपी हुई टेबल भरें (2-Pass टोटल जाँच + Server AI Proxy या ऑफ़लाइन टेबल रीडर)।
-- **Dark Olive Default UI:** डिफ़ॉल्ट रूप से आँखों के लिए सुकूनदायक **Soft Dark Olive** थीम — सेटिंग्स से कभी भी **Olive Light** या **System** चुन सकते हैं।
-- **Visual Design System:** Visual Hierarchy, 8-Point Grid (`8/16/24/32 dp`), Four-Size Typography (`12/14/18/24 sp`), Layered Glassmorphism, Ambient Lighting और लाइव 4-प्रपत्र बार चार्ट।
 - **Print, PDF & Yearly Export:** हस्ताक्षर/मुहर सहित A4 प्रिंट/PDF, वार्षिक Apr–Mar PDF और ऑनलाइन पोर्टल Auto-Fill।
-- **सुरक्षा और डेटा कंट्रोल:** AES-256-GCM एन्क्रिप्शन, वैकल्पिक PBKDF2 PIN लॉक, Clear मेनू (Active Sheet / All Sheets / Full Reset) + 1-Tap Undo।
+- **सुरक्षा और डेटा कंट्रोल:** AES-256-GCM एन्क्रिप्शन, वैकल्पिक PBKDF2 PIN लॉक, Clear मेनू + 1-Tap Undo।
 
 ## फ़ोन में कैसे इंस्टॉल करें (3 आसान कदम)
 
-1. ऊपर **[Direct APK Download (v4.2)](https://github.com/grace01498-boop/VetMPR-New/releases/download/v4.2/VetMPR-v4.2.apk)** या **[डाउनलोड वेबसाइट](https://grace01498-boop.github.io/VetMPR-New/)** से `VetMPR-v4.2.apk` डाउनलोड करें।
+1. ऊपर **[Direct APK Download (v5.0)](https://github.com/grace01498-boop/VetMPR-New/releases/download/v5.0/VetMPR-v5.0.apk)** या **[डाउनलोड वेबसाइट](https://grace01498-boop.github.io/VetMPR-New/)** से `VetMPR-v5.0.apk` डाउनलोड करें।
 2. APK फ़ाइल पर टैप करें → यदि Android पूछे तो **Settings → Allow from this source** चालू करें।
 3. **Install** दबाएं और ऐप खोलें। पुराने वर्ज़न के ऊपर सीधे अपडेट हो जाता है (आपका सेव डेटा सुरक्षित रहेगा)।
 

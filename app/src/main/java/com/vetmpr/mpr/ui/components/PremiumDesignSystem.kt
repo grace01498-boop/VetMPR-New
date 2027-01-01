@@ -56,9 +56,9 @@ fun AmbientGlowBackground(
 ) {
     val dark = LocalIsDarkTheme.current
     val baseBg = MaterialTheme.colorScheme.background
-    val glowPrimary = if (dark) Color(0xFF4E7A56).copy(alpha = 0.22f) else Color(0xFF557A46).copy(alpha = 0.14f)
-    val glowTeal = if (dark) Color(0xFF2A7A6E).copy(alpha = 0.20f) else Color(0xFF2E6F5E).copy(alpha = 0.12f)
-    val glowEmerald = if (dark) Color(0xFF3B6E4C).copy(alpha = 0.16f) else Color(0xFF6B8E5E).copy(alpha = 0.12f)
+    val glowPurple = Color(0xFF7C3AFF).copy(alpha = 0.22f)
+    val glowIndigo = Color(0xFF4F46E5).copy(alpha = 0.16f)
+    val glowViolet = Color(0xFF9333EA).copy(alpha = 0.12f)
 
     Box(modifier = modifier.fillMaxSize().background(baseBg)) {
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -66,7 +66,7 @@ fun AmbientGlowBackground(
             val h = size.height
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(glowPrimary, Color.Transparent),
+                    colors = listOf(glowPurple, Color.Transparent),
                     center = Offset(w * 0.12f, h * 0.06f),
                     radius = w * 0.72f
                 ),
@@ -75,7 +75,7 @@ fun AmbientGlowBackground(
             )
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(glowTeal, Color.Transparent),
+                    colors = listOf(glowIndigo, Color.Transparent),
                     center = Offset(w * 0.92f, h * 0.28f),
                     radius = w * 0.64f
                 ),
@@ -84,7 +84,7 @@ fun AmbientGlowBackground(
             )
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(glowEmerald, Color.Transparent),
+                    colors = listOf(glowViolet, Color.Transparent),
                     center = Offset(w * 0.35f, h * 0.85f),
                     radius = w * 0.68f
                 ),
@@ -97,9 +97,7 @@ fun AmbientGlowBackground(
 }
 
 /**
- * Layered Glassmorphism card container:
- * - Soft olive-tinted frosted fill (Light) / soft olive-charcoal fill (Dark) — zero harsh white!
- * - Subtle olive-sage hairline border & depth shadow
+ * Layered Glassmorphism card container (Charcoal #1A1D24 frosted fill + subtle purple hairline border).
  */
 @Composable
 fun GlassCard(
@@ -107,24 +105,17 @@ fun GlassCard(
     cornerRadius: Dp = Radii.Medium,
     glowAccent: Color? = null,
     contentPadding: Dp = Grid.Base,
-    elevation: Dp = 3.dp,
+    elevation: Dp = 4.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val dark = LocalIsDarkTheme.current
-    val fillColor = MaterialTheme.colorScheme.surface.copy(alpha = if (dark) 0.90f else 0.94f)
+    val fillColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
+    val accent = glowAccent ?: Color(0xFF7C3AFF)
     val borderBrush = Brush.linearGradient(
-        colors = if (glowAccent != null) {
-            listOf(
-                glowAccent.copy(alpha = if (dark) 0.48f else 0.34f),
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f),
-                glowAccent.copy(alpha = if (dark) 0.24f else 0.16f)
-            )
-        } else {
-            listOf(
-                MaterialTheme.colorScheme.outline.copy(alpha = if (dark) 0.50f else 0.45f),
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (dark) 0.55f else 0.85f)
-            )
-        }
+        colors = listOf(
+            accent.copy(alpha = 0.42f),
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.85f),
+            accent.copy(alpha = 0.18f)
+        )
     )
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(cornerRadius)
     Surface(
@@ -148,15 +139,15 @@ fun GlassCard(
 @Composable
 fun GlassPill(
     text: String,
-    accentColor: Color = MaterialTheme.colorScheme.primary,
+    accentColor: Color = Color(0xFFA78BFA),
     showDot: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     Surface(
         modifier = modifier,
         shape = Radii.PillShape,
-        color = accentColor.copy(alpha = 0.12f),
-        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.28f))
+        color = accentColor.copy(alpha = 0.16f),
+        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.36f))
     ) {
         Row(
             modifier = Modifier.padding(horizontal = Grid.Unit, vertical = Grid.Half),
@@ -184,7 +175,6 @@ fun GlassPill(
 
 /**
  * Live 4-Proforma visual overview bar dashboard (animated Compose Canvas bars).
- * Gives instant visual hierarchy of monthly activity across all 4 official sheets.
  */
 @Composable
 fun ProformaActivityOverviewCard(
@@ -200,18 +190,18 @@ fun ProformaActivityOverviewCard(
     val totalActivities = (treat + vacc + conv + ss).toInt()
 
     val items = listOf(
-        Triple("1. उपचार", treat, Color(0xFF4F7942)),     // Olive Green
-        Triple("2. टीकाकरण", vacc, Color(0xFF1E6E46)),    // Deep Forest Green
-        Triple("3. कन्वेंशन", conv, Color(0xFF2D6A6A)),   // Deep Sage Teal
-        Triple("4. सेक्स सॉर्ट", ss, Color(0xFF8C5A18))   // Warm Muted Ochre
+        Triple("1. उपचार", treat, Color(0xFF7C3AFF)),      // Electric Purple
+        Triple("2. टीकाकरण", vacc, Color(0xFF34D399)),     // Crisp Emerald
+        Triple("3. कन्वेंशन", conv, Color(0xFF818CF8)),    // Soft Indigo
+        Triple("4. सेक्स सॉर्ट", ss, Color(0xFFC084FC))    // Vibrant Violet
     )
 
     GlassCard(
         modifier = modifier,
         cornerRadius = Radii.Medium,
-        glowAccent = BrandGradientStart,
+        glowAccent = Color(0xFF7C3AFF),
         contentPadding = Grid.Base,
-        elevation = 2.dp
+        elevation = 4.dp
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),

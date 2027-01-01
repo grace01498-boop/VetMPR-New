@@ -862,22 +862,18 @@ private fun SecurityHealthTab(
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Theme Mode
+        // Active Theme (unified Black + Charcoal + Purple — previous theme removed)
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
         ) {
-            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("थीम मोड (Appearance)", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ThemeMode.entries.forEach { m ->
-                        FilterChip(
-                            selected = themeMode == m,
-                            onClick = { onThemeModeChange(m) },
-                            label = { Text(m.label) }
-                        )
-                    }
-                }
+            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("थीम (Appearance)", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+                Text(
+                    text = "● Black (#0F1115) • Charcoal (#1A1D24) • Purple (#7C3AFF)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
 

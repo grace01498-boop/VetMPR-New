@@ -11,8 +11,8 @@ android {
     applicationId = "com.vetmpr.mpr"
     minSdk = 24
     targetSdk = 36
-    versionCode = 18
-    versionName = "4.2"
+    versionCode = 19
+    versionName = "5.0"
     val proxyUrl = (System.getenv("AI_PROXY_URL") ?: "").trim().replace("\"", "")
     buildConfigField("String", "DEFAULT_AI_PROXY_URL", "\"$proxyUrl\"")
   }
