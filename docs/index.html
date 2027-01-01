@@ -3,220 +3,647 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="VetMPR v5.0 Android APK — Exclusive Black (#0F1115) • Charcoal (#1A1D24) • Electric Purple (#7C3AFF) UI + चारों MPR प्रपत्र + मासिक रिकॉर्ड व PDF।" />
-  <title>VetMPR v5.0 — Free Android APK Download (Black • Charcoal • Purple)</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%230f1115'/><rect x='2' y='2' width='28' height='28' rx='6' fill='none' stroke='%237c3aff' stroke-width='2'/><text x='16' y='22' font-size='18' text-anchor='middle' fill='%23a78bfa'>V</text></svg>" />
+  <meta name="description" content="VetMPR v5.0 — Android utility for Rajasthan Animal Husbandry Monthly Progress Reports (MPR). Direct signed APK download, SHA-256 verified." />
+  <title>VetMPR v5.0 — Android App Download</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%230b0d11'/><rect x='1' y='1' width='30' height='30' rx='6' fill='none' stroke='%23262a34'/><path d='M9 11l7 11 7-11' fill='none' stroke='%237c3aff' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/></svg>" />
   <style>
     :root {
       --bg: #0f1115;
-      --surface: #1a1d24;
-      --surface-2: #232732;
-      --ink: #f5f6fa;
-      --muted: #b4b9c9;
-      --border: #2e3342;
-      --purple: #7c3aff;
-      --purple-soft: #a78bfa;
-      --emerald: #34d399;
+      --surface: #161920;
+      --surface-alt: #1a1d24;
+      --border: #252935;
+      --border-strong: #323746;
+      --ink: #f3f4f6;
+      --ink-secondary: #9aa2b3;
+      --ink-muted: #6e7687;
+      --accent: #7c3aff;
+      --accent-hover: #6c28f0;
+      --accent-soft: rgba(124, 58, 255, 0.12);
+      --accent-text: #b79eff;
+      --ok: #22c55e;
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 12px;
+      --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Devanagari", Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, Consolas, monospace;
     }
+
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Devanagari", Arial, sans-serif;
+
+    html, body {
       background-color: var(--bg);
-      background-image:
-        radial-gradient(720px circle at 10% 4%, rgba(124, 58, 255, 0.24), transparent 60%),
-        radial-gradient(580px circle at 92% 24%, rgba(79, 70, 229, 0.18), transparent 60%),
-        radial-gradient(640px circle at 40% 90%, rgba(147, 51, 234, 0.14), transparent 62%);
-      background-attachment: fixed;
       color: var(--ink);
-      line-height: 1.5;
-      padding: 16px;
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
       min-height: 100vh;
     }
-    .wrap { max-width: 840px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
-    .hero {
-      background: linear-gradient(128deg, #0f1115 0%, #1a1d24 46%, #3b1d7a 100%);
-      color: var(--ink);
-      border-radius: 24px;
-      padding: 32px 24px;
-      border: 1px solid rgba(124, 58, 255, 0.42);
-      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55), 0 0 36px rgba(124, 58, 255, 0.14);
+
+    /* Subtle top radial light only — no neon fog */
+    body {
+      background-image: radial-gradient(900px 360px at 50% -120px, rgba(124, 58, 255, 0.11), transparent 70%);
+      background-repeat: no-repeat;
+    }
+
+    a { color: inherit; }
+
+    .container {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 0 24px 64px;
+    }
+
+    /* Minimal Top Navigation */
+    .navbar {
       display: flex;
-      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 20px 0;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 48px;
       gap: 16px;
     }
-    .hero-top { display: flex; align-items: center; gap: 16px; }
-    .logo {
-      width: 56px; height: 56px; border-radius: 16px;
-      background: rgba(124, 58, 255, 0.22); border: 1px solid rgba(167, 139, 250, 0.45);
-      display: flex; align-items: center; justify-content: center; font-size: 24px; flex-shrink: 0;
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
     }
-    .badges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-    .pill {
-      font-size: 12px; font-weight: 700; padding: 4px 12px; border-radius: 999px;
-      background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18);
+    .brand-mark {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border-strong);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
     }
-    .pill.live { background: rgba(124, 58, 255, 0.28); border-color: rgba(167, 139, 250, 0.65); color: #ede9fe; }
-    .hero h1 { font-size: 24px; font-weight: 800; letter-spacing: -0.3px; }
-    .hero p { font-size: 14px; color: #d6daf0; max-width: 680px; }
-    .cta-row { display: flex; flex-wrap: wrap; gap: 8px; }
-    .btn {
-      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-      padding: 16px 24px; border-radius: 16px; font-size: 14px; font-weight: 800;
-      text-decoration: none; cursor: pointer; border: none; transition: transform 0.14s ease, opacity 0.14s ease;
+    .brand-name {
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      color: var(--ink);
     }
-    .btn:active { transform: scale(0.98); }
-    .btn-dl { background: linear-gradient(135deg, #7c3aff 0%, #6366f1 100%); color: #fff; box-shadow: 0 8px 24px rgba(124, 58, 255, 0.42); flex: 1 1 240px; }
-    .btn-drive { background: var(--surface-2); color: var(--ink); border: 1px solid var(--border); flex: 1 1 200px; }
-    .btn-glass {
-      background: rgba(255,255,255,0.08); color: var(--ink);
-      border: 1px solid rgba(255,255,255,0.18); backdrop-filter: blur(8px);
-      flex: 1 1 160px; font-weight: 700; padding: 12px 16px; font-size: 14px;
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      font-size: 13px;
+      color: var(--ink-secondary);
     }
-    .card {
-      background: rgba(26, 29, 36, 0.92);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
+    .nav-links a {
+      text-decoration: none;
+      transition: color 0.15s ease;
+    }
+    .nav-links a:hover { color: var(--ink); }
+
+    /* Hero Section */
+    .hero {
+      padding-bottom: 40px;
+      border-bottom: 1px solid var(--border);
+    }
+    .status-line {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 16px;
+      margin-bottom: 20px;
+    }
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: var(--ok);
+    }
+    .hero h1 {
+      font-size: clamp(28px, 4.2vw, 40px);
+      font-weight: 650;
+      letter-spacing: -0.03em;
+      line-height: 1.18;
+      color: var(--ink);
+      max-width: 720px;
+    }
+    .hero-sub {
+      margin-top: 14px;
+      font-size: 15px;
+      line-height: 1.65;
+      color: var(--ink-secondary);
+      max-width: 640px;
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 28px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      height: 42px;
+      padding: 0 18px;
+      border-radius: var(--radius-md);
+      font-size: 13.5px;
+      font-weight: 550;
+      letter-spacing: -0.01em;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+      font-family: inherit;
+    }
+    .btn svg { width: 16px; height: 16px; flex-shrink: 0; }
+    .btn-primary {
+      background: var(--accent);
+      color: #ffffff;
+    }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-secondary {
+      background: var(--surface-alt);
+      color: var(--ink);
+      border-color: var(--border-strong);
+    }
+    .btn-secondary:hover { border-color: #464d61; background: #20242d; }
+    .btn-ghost {
+      background: transparent;
+      color: var(--ink-secondary);
+      border-color: var(--border);
+    }
+    .btn-ghost:hover { color: var(--ink); border-color: var(--border-strong); }
+
+    /* Compact Technical Spec Strip */
+    .spec-strip {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 1px;
+      background: var(--border);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      margin-top: 28px;
+    }
+    @media (min-width: 680px) {
+      .spec-strip { grid-template-columns: repeat(4, 1fr); }
+    }
+    .spec-cell {
+      background: var(--surface);
+      padding: 14px 16px;
+    }
+    .spec-label {
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 4px;
+    }
+    .spec-val {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--ink);
+      font-family: var(--font-mono);
+    }
+
+    /* Toast feedback */
+    .toast {
+      margin-top: 12px;
+      min-height: 18px;
+      font-size: 12.5px;
+      color: var(--accent-text);
+      font-weight: 500;
+    }
+
+    /* Section Headings */
+    .section {
+      padding: 40px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .section-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      margin-bottom: 20px;
+      gap: 12px;
+    }
+    .section-title {
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+      color: var(--ink);
+    }
+    .section-note {
+      font-size: 12.5px;
+      color: var(--ink-muted);
+    }
+
+    /* Two-column Install + QR */
+    .install-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 16px;
+    }
+    @media (min-width: 720px) {
+      .install-grid { grid-template-columns: 1.5fr 1fr; }
+    }
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
       padding: 24px;
-      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
     }
-    .card h2 { font-size: 18px; font-weight: 800; margin-bottom: 16px; color: var(--purple-soft); }
-    .grid-2 { display: grid; grid-template-columns: 1fr; gap: 16px; }
-    @media (min-width: 660px) { .grid-2 { grid-template-columns: 1.28fr 0.72fr; } }
-    .qr-box { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 16px; }
-    .qr-box img { width: 176px; height: 176px; border: 2px solid rgba(124, 58, 255, 0.45); border-radius: 16px; padding: 8px; background: #f5f6fa; }
-    .feat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+    .step-list {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    .step {
+      display: grid;
+      grid-template-columns: 28px 1fr;
+      gap: 14px;
+      align-items: start;
+    }
+    .step-idx {
+      width: 24px;
+      height: 24px;
+      border-radius: var(--radius-sm);
+      background: var(--surface-alt);
+      border: 1px solid var(--border-strong);
+      color: var(--ink-secondary);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-top: 2px;
+    }
+    .step strong {
+      display: block;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--ink);
+      margin-bottom: 2px;
+    }
+    .step p {
+      font-size: 13px;
+      color: var(--ink-secondary);
+    }
+    .step code {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      color: var(--ink);
+    }
+
+    .qr-panel {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      gap: 14px;
+    }
+    .qr-frame {
+      padding: 10px;
+      background: #ffffff;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-strong);
+    }
+    .qr-frame img {
+      display: block;
+      width: 148px;
+      height: 148px;
+    }
+    .qr-caption {
+      font-size: 12.5px;
+      color: var(--ink-secondary);
+    }
+    .btn-sm {
+      height: 34px;
+      padding: 0 12px;
+      font-size: 12.5px;
+      border-radius: var(--radius-sm);
+    }
+
+    /* Feature Grid — crisp hairline separators */
+    .feat-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 1px;
+      background: var(--border);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+    }
+    @media (min-width: 680px) {
+      .feat-grid { grid-template-columns: repeat(2, 1fr); }
+    }
     .feat {
-      border: 1px solid var(--border); border-left: 4px solid var(--purple); border-radius: 16px;
-      padding: 16px; background: var(--surface-2);
+      background: var(--surface);
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
     }
-    .feat strong { display: block; font-size: 14px; margin-bottom: 8px; color: var(--ink); }
-    .feat span { font-size: 12px; color: var(--muted); }
-    .steps { display: grid; gap: 16px; }
-    .step { display: flex; align-items: flex-start; gap: 16px; font-size: 14px; color: var(--ink); }
-    .step-num {
-      width: 32px; height: 32px; border-radius: 8px; background: #281c47; border: 1px solid var(--purple); color: #ede9fe;
-      font-weight: 800; font-size: 14px; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    .feat-icon {
+      width: 30px;
+      height: 30px;
+      border-radius: 7px;
+      background: var(--accent-soft);
+      color: var(--accent-text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 2px;
     }
-    .meta-note { font-size: 12px; color: var(--muted); }
-    .btn-small {
-      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-      padding: 8px 16px; border-radius: 8px; font-size: 12px; font-weight: 700;
-      text-decoration: none; border: 1px solid var(--purple); background: #281c47; color: #ede9fe; cursor: pointer;
+    .feat-icon svg { width: 16px; height: 16px; }
+    .feat h3 {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--ink);
+      letter-spacing: -0.01em;
     }
-    .toast { font-size: 12px; font-weight: 700; color: #a7f3d0; min-height: 16px; }
-    .swatches { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
-    .swatch {
-      display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700;
-      padding: 8px 12px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); color: var(--ink);
+    .feat p {
+      font-size: 13px;
+      color: var(--ink-secondary);
+      line-height: 1.55;
     }
-    .dot { width: 12px; height: 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.28); }
-    footer { text-align: center; font-size: 12px; color: var(--muted); padding: 8px 8px 24px; }
-    footer a { color: var(--purple-soft); text-decoration: none; font-weight: 700; }
+
+    /* Footer */
+    .checksum-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 12px 16px;
+      margin-top: 16px;
+      flex-wrap: wrap;
+    }
+    .checksum-text {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--ink-secondary);
+      word-break: break-all;
+    }
+    .checksum-text strong { color: var(--ink); margin-right: 8px; }
+
+    footer {
+      padding-top: 32px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      font-size: 12.5px;
+      color: var(--ink-muted);
+    }
+    @media (min-width: 680px) {
+      footer { flex-direction: row; justify-content: space-between; align-items: center; }
+    }
+    footer a {
+      color: var(--ink-secondary);
+      text-decoration: none;
+    }
+    footer a:hover { color: var(--ink); }
+    .footer-links { display: flex; gap: 18px; }
+    @media (max-width: 520px) {
+      .nav-links { display: none; }
+      .container { padding: 0 16px 48px; }
+      .navbar { margin-bottom: 32px; }
+    }
   </style>
 </head>
 <body>
-  <main class="wrap">
+  <div class="container">
+    <!-- Top Navbar -->
+    <header class="navbar">
+      <a class="brand" href="./">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#7c3aff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 6l8 12 8-12"/>
+          </svg>
+        </span>
+        <span class="brand-name">VetMPR</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#install">इंस्टॉल गाइड</a>
+        <a href="#features">सुविधाएँ</a>
+        <a href="https://github.com/grace01498-boop/VetMPR-New/releases" target="_blank" rel="noopener">Releases</a>
+        <a href="https://github.com/grace01498-boop/VetMPR-New" target="_blank" rel="noopener">Source</a>
+      </nav>
+    </header>
+
+    <!-- Hero -->
     <section class="hero">
-      <div class="hero-top">
-        <div class="logo">🏥</div>
-        <div>
-          <h1>VetMPR Android App</h1>
-          <div class="badges">
-            <span class="pill live" id="verBadge">● Latest: v5.0</span>
-            <span class="pill" id="sizeBadge">~60 MB APK</span>
-            <span class="pill">Black • Charcoal • Purple</span>
-          </div>
+      <div class="status-line">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span id="verBadge">Release v5.0 · Latest Stable</span>
+      </div>
+
+      <h1>मासिक पशुचिकित्सा MPR अब सीधे फ़ोटो से तैयार करें।</h1>
+      <p class="hero-sub">
+        राजस्थान पशुपालन विभाग के चारों आधिकारिक प्रपत्र — उपचार, टीकाकरण, कन्वेंशनल और सेक्स सॉर्टेड — स्वतः टोटल, मासिक रिकॉर्ड हिस्ट्री और A4 प्रिंट/PDF एक्सपोर्ट के साथ। कोई लॉगिन नहीं, कोई विज्ञापन नहीं।
+      </p>
+
+      <div class="actions">
+        <a id="primaryDl" class="btn btn-primary" href="https://github.com/grace01498-boop/VetMPR-New/releases/download/v5.0/VetMPR-v5.0.apk">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="7 10 12 15 17 10"/>
+            <line x1="12" y1="15" x2="12" y2="3"/>
+          </svg>
+          <span>Download APK (<span id="dlVer">v5.0</span>)</span>
+        </a>
+
+        <a class="btn btn-secondary" href="https://drive.google.com/file/d/1VmhiE3Gx8Cve9ZVyzgG_HEIoYdItUURX/view?usp=drivesdk" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+          </svg>
+          <span>Google Drive Mirror</span>
+        </a>
+
+        <button class="btn btn-ghost" id="copyBtn" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+          </svg>
+          <span>Copy Link</span>
+        </button>
+
+        <button class="btn btn-ghost" id="waShareBtn" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="18" cy="5" r="3"/>
+            <circle cx="6" cy="12" r="3"/>
+            <circle cx="18" cy="19" r="3"/>
+            <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/>
+            <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
+          </svg>
+          <span>Share</span>
+        </button>
+      </div>
+
+      <div class="spec-strip">
+        <div class="spec-cell">
+          <div class="spec-label">Version</div>
+          <div class="spec-val" id="specVer">5.0</div>
+        </div>
+        <div class="spec-cell">
+          <div class="spec-label">Package Size</div>
+          <div class="spec-val" id="sizeBadge">~60 MB</div>
+        </div>
+        <div class="spec-cell">
+          <div class="spec-label">Platform</div>
+          <div class="spec-val">Android 7.0+</div>
+        </div>
+        <div class="spec-cell">
+          <div class="spec-label">Package ID</div>
+          <div class="spec-val">com.vetmpr.mpr</div>
         </div>
       </div>
 
-      <p>
-        अब नए <strong>VetMPR v5.0</strong> — एक्सक्लूसिव <strong>Black (#0F1115) • Charcoal (#1A1D24) • Electric Purple (#7C3AFF)</strong> डार्क थीम के साथ राजस्थान पशुपालन विभाग के <strong>चारों आधिकारिक MPR प्रपत्र</strong> सिर्फ़ <strong>फ़ोटो</strong> से भरें।
-      </p>
-
-      <div class="cta-row">
-        <a id="primaryDl" class="btn btn-dl" href="https://github.com/grace01498-boop/VetMPR-New/releases/download/v5.0/VetMPR-v5.0.apk">
-          ⬇️ सीधा APK डाउनलोड करें (<span id="dlVer">v5.0</span>)
-        </a>
-        <a class="btn btn-drive" href="https://drive.google.com/file/d/1VmhiE3Gx8Cve9ZVyzgG_HEIoYdItUURX/view?usp=drivesdk" target="_blank" rel="noopener">
-          📁 Google Drive से डाउनलोड
-        </a>
-      </div>
-
-      <div class="cta-row">
-        <button class="btn btn-glass" id="waShareBtn" type="button">💬 WhatsApp पर शेयर करें</button>
-        <button class="btn btn-glass" id="copyBtn" type="button">🔗 लिंक कॉपी करें</button>
-        <a class="btn btn-glass" href="https://github.com/grace01498-boop/VetMPR-New/releases" target="_blank" rel="noopener">📋 सभी वर्ज़न देखें</a>
-      </div>
-
-      <div class="meta-note">बिना ZIP खोले सीधा <code>.apk</code> डाउनलोड • Android 7.0+ (minSdk 24) • हर नए अपडेट पर यह बटन अपने-आप लेटेस्ट वर्ज़न पर अपडेट होता है।</div>
       <div class="toast" id="toast" role="status" aria-live="polite"></div>
     </section>
 
-    <section class="grid-2">
-      <div class="card">
-        <h2>📲 फोन में कैसे इंस्टॉल करें (3 आसान कदम)</h2>
-        <div class="steps">
-          <div class="step">
-            <div class="step-num">1</div>
-            <div><strong>APK डाउनलोड करें:</strong> ऊपर पर्पल <strong>"सीधा APK डाउनलोड करें"</strong> बटन पर टैप करें। फ़ाइल 2–10 सेकंड में डाउनलोड हो जाएगी।</div>
-          </div>
-          <div class="step">
-            <div class="step-num">2</div>
-            <div><strong>अनुमति दें (सिर्फ़ पहली बार):</strong> डाउनलोड हुई <code>VetMPR-v5.0.apk</code> पर टैप करें → यदि Android पूछे तो <strong>Settings → Allow from this source</strong> चालू करें।</div>
-          </div>
-          <div class="step">
-            <div class="step-num">3</div>
-            <div><strong>Install &amp; Open:</strong> <strong>Install</strong> दबाएं और ऐप खोलें। पुराने वर्ज़न के ऊपर भी यह सीधे अपडेट हो जाता है (आपका सेव डेटा सुरक्षित रहेगा)।</div>
-          </div>
-        </div>
+    <!-- Install Section -->
+    <section class="section" id="install">
+      <div class="section-head">
+        <h2 class="section-title">Installation</h2>
+        <span class="section-note">Direct APK · No ZIP extraction required</span>
       </div>
 
-      <div class="card qr-box">
-        <h2>📷 स्कैन करके डाउनलोड करें</h2>
-        <img src="./qr.svg" alt="VetMPR Download QR Code" />
-        <a class="btn-small" href="./qr.png" download="VetMPR-Download-QR.png">⬇️ QR कोड (PNG) सेव करें</a>
+      <div class="install-grid">
+        <div class="panel">
+          <div class="step-list">
+            <div class="step">
+              <div class="step-idx">1</div>
+              <div>
+                <strong>APK डाउनलोड करें</strong>
+                <p>ऊपर दिए गए <strong>Download APK</strong> बटन से सीधे <code>VetMPR-v5.0.apk</code> फ़ाइल डाउनलोड करें।</p>
+              </div>
+            </div>
+            <div class="step">
+              <div class="step-idx">2</div>
+              <div>
+                <strong>पहली बार अनुमति दें</strong>
+                <p>फ़ाइल खोलते समय यदि Android अनुमति माँगे, तो <code>Settings → Allow from this source</code> चालू करें।</p>
+              </div>
+            </div>
+            <div class="step">
+              <div class="step-idx">3</div>
+              <div>
+                <strong>Install और Open करें</strong>
+                <p>पुराने वर्ज़न के ऊपर भी यह सीधे अपडेट हो जाता है — आपका पहले से सेव किया हुआ डेटा सुरक्षित रहता है।</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel qr-panel">
+          <div class="qr-frame">
+            <img src="./qr.svg" alt="VetMPR Download QR Code" />
+          </div>
+          <div class="qr-caption">फ़ोन कैमरे से स्कैन करके खोलें</div>
+          <a class="btn btn-secondary btn-sm" href="./qr.png" download="VetMPR-Download-QR.png">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="7 10 12 15 17 10"/>
+              <line x1="12" y1="15" x2="12" y2="3"/>
+            </svg>
+            <span>Download QR (PNG)</span>
+          </a>
+        </div>
       </div>
     </section>
 
-    <section class="card">
-      <h2>✨ मुख्य सुविधाएँ (VetMPR v5.0 — Black • Charcoal • Purple)</h2>
+    <!-- Features Section -->
+    <section class="section" id="features">
+      <div class="section-head">
+        <h2 class="section-title">Core Capabilities</h2>
+        <span class="section-note">Official 2025-26 proforma structure</span>
+      </div>
+
       <div class="feat-grid">
         <div class="feat">
-          <strong>1. चार अलग-अलग प्रपत्र पेज</strong>
-          <span>1. उपचार • 2. टीकाकरण (32 कॉलम) • 3. कन्वेंशनल • 4. सेक्स सॉर्टेड — बिल्कुल आधिकारिक फ़ॉर्म जैसा क्रम।</span>
+          <div class="feat-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="3" width="7" height="7" rx="1"/>
+              <rect x="14" y="3" width="7" height="7" rx="1"/>
+              <rect x="3" y="14" width="7" height="7" rx="1"/>
+              <rect x="14" y="14" width="7" height="7" rx="1"/>
+            </svg>
+          </div>
+          <h3>चार अलग आधिकारिक प्रपत्र</h3>
+          <p>1. उपचार (24 कॉलम) · 2. टीकाकरण (32 कॉलम) · 3. कन्वेंशनल AI · 4. सेक्स सॉर्टेड AI — हर शीट के सभी टोटल और बैलेंस अपने-आप कैलकुलेट होते हैं।</p>
         </div>
-        <div class="feat" style="border-left-color: #34d399;">
-          <strong>2. 5वाँ टैब: रिकॉर्ड (मासिक हिस्ट्री)</strong>
-          <span>हर माह की MPR ऑटो-सेव होती रहती है। तारीख व माह (जैसे 16 जून या फरवरी) डालकर तुरंत निकालें/प्रिंट करें।</span>
+
+        <div class="feat">
+          <div class="feat-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+              <circle cx="12" cy="13" r="4"/>
+            </svg>
+          </div>
+          <h3>Photo-to-MPR AI Scanner</h3>
+          <p>रफ़ रजिस्टर या छपे हुए प्रपत्र की फ़ोटो अपलोड करते ही Server AI और ऑफ़लाइन टेबल रीडर सही खानों में डेटा भरकर 2-Pass जाँच करता है।</p>
         </div>
-        <div class="feat" style="border-left-color: #818cf8;">
-          <strong>3. स्मार्ट AI + लाइव डैशबोर्ड चार्ट</strong>
-          <span>फ़ोटो खींचते ही रफ़ डायरी व छपी हुई टेबल भरती है और चारों प्रपत्रों की प्रगति लाइव बार चार्ट में दिखती है।</span>
+
+        <div class="feat">
+          <div class="feat-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
+              <line x1="16" y1="2" x2="16" y2="6"/>
+              <line x1="8" y1="2" x2="8" y2="6"/>
+              <line x1="3" y1="10" x2="21" y2="10"/>
+            </svg>
+          </div>
+          <h3>मासिक रिकॉर्ड हिस्ट्री (Archive)</h3>
+          <p>प्रत्येक माह की MPR अपने-आप सेव होती रहती है। किसी भी तारीख या माह (जैसे जून या फरवरी) को चुनकर पुरानी रिपोर्ट तुरंत खोलें या प्रिंट करें।</p>
         </div>
-        <div class="feat" style="border-left-color: #c084fc;">
-          <strong>4. Black + Charcoal + Purple UI</strong>
-          <span>पुरानी थीम हटाकर पूरा ऐप अब अल्ट्रा-क्लीन Obsidian Black, Charcoal और Electric Purple एक्सेंट में।</span>
+
+        <div class="feat">
+          <div class="feat-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+              <polyline points="14 2 14 8 20 8"/>
+              <line x1="16" y1="13" x2="8" y2="13"/>
+              <line x1="16" y1="17" x2="8" y2="17"/>
+            </svg>
+          </div>
+          <h3>Print, PDF &amp; Security</h3>
+          <p>हस्ताक्षर व मुहर सहित A4 PDF, वार्षिक Apr–Mar रिपोर्ट, ऑनलाइन पोर्टल Auto-Fill, AES-256-GCM एन्क्रिप्शन और 1-Tap Undo सपोर्ट।</p>
         </div>
       </div>
-      <div class="swatches">
-        <span class="swatch"><span class="dot" style="background:#0f1115;"></span>Black #0F1115</span>
-        <span class="swatch"><span class="dot" style="background:#1a1d24;"></span>Charcoal #1A1D24</span>
-        <span class="swatch"><span class="dot" style="background:#7c3aff;"></span>Purple #7C3AFF</span>
-        <span class="swatch"><span class="dot" style="background:#34d399;"></span>AI Ready #34D399</span>
+
+      <div class="checksum-box">
+        <span class="checksum-text"><strong>SHA-256</strong><span id="shaVal">Auto-synced from GitHub Release</span></span>
+        <button class="btn btn-ghost btn-sm" id="copyShaBtn" type="button" style="display:none;">Copy Hash</button>
       </div>
     </section>
 
     <footer>
-      <p>
-        <strong>डिस्क्लेमर:</strong> यह एक स्वतंत्र सहायक टूल है जो पशुचिकित्सा स्टाफ के दैनिक MPR कार्य को आसान बनाने हेतु बनाया गया है। यह राजस्थान सरकार या Google Play का आधिकारिक ऐप नहीं है।
-      </p>
-      <p style="margin-top: 8px;">
-        Source &amp; Releases: <a href="https://github.com/grace01498-boop/VetMPR-New" target="_blank" rel="noopener">github.com/grace01498-boop/VetMPR-New</a>
-      </p>
+      <div>
+        स्वतंत्र सहायक टूल — राजस्थान सरकार या Google Play का आधिकारिक ऐप नहीं है।
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/grace01498-boop/VetMPR-New" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/grace01498-boop/VetMPR-New/releases" target="_blank" rel="noopener">All Releases</a>
+        <a href="https://drive.google.com/file/d/1VmhiE3Gx8Cve9ZVyzgG_HEIoYdItUURX/view?usp=drivesdk" target="_blank" rel="noopener">Drive Mirror</a>
+      </div>
     </footer>
-  </main>
+  </div>
 
   <script>
     const FALLBACK_URL = 'https://github.com/grace01498-boop/VetMPR-New/releases/download/v5.0/VetMPR-v5.0.apk';
@@ -231,17 +658,18 @@
     document.getElementById('copyBtn').addEventListener('click', async () => {
       try {
         await navigator.clipboard.writeText(PAGE_URL);
-        showToast('✅ डाउनलोड पेज का लिंक कॉपी हो गया — अब कहीं भी पेस्ट कर दें!');
+        showToast('Download link copied to clipboard.');
       } catch (_e) {
-        prompt('लिंक कॉपी करें:', PAGE_URL);
+        prompt('Copy link:', PAGE_URL);
       }
     });
 
     document.getElementById('waShareBtn').addEventListener('click', () => {
-      const text = `VetMPR v5.0 Android App (Black • Charcoal • Purple UI • चारों प्रपत्र + मासिक रिकॉर्ड + PDF):\n${PAGE_URL}`;
+      const text = `VetMPR Android App (Direct APK Download):\n${PAGE_URL}`;
       window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
     });
 
+    // Dynamically sync latest release metadata from GitHub Releases
     fetch('https://api.github.com/repos/grace01498-boop/VetMPR-New/releases/latest', {
       headers: { 'Accept': 'application/vnd.github+json' }
     })
@@ -251,11 +679,24 @@
         const apk = rel.assets.find(a => a.name && a.name.toLowerCase().endsWith('.apk'));
         if (!apk || !apk.browser_download_url) return;
         document.getElementById('primaryDl').href = apk.browser_download_url;
-        document.getElementById('verBadge').textContent = `● Latest: ${rel.tag_name}`;
+        document.getElementById('verBadge').textContent = `Release ${rel.tag_name} · Latest Stable`;
         document.getElementById('dlVer').textContent = rel.tag_name;
+        document.getElementById('specVer').textContent = rel.tag_name.replace(/^v/i, '');
         if (apk.size) {
           const mb = (apk.size / (1024 * 1024)).toFixed(1);
-          document.getElementById('sizeBadge').textContent = `${mb} MB APK`;
+          document.getElementById('sizeBadge').textContent = `${mb} MB`;
+        }
+        if (apk.digest) {
+          const hash = String(apk.digest).replace(/^sha256:/i, '');
+          document.getElementById('shaVal').textContent = hash;
+          const copySha = document.getElementById('copyShaBtn');
+          copySha.style.display = 'inline-flex';
+          copySha.onclick = async () => {
+            try {
+              await navigator.clipboard.writeText(hash);
+              showToast('SHA-256 checksum copied.');
+            } catch (_e) {}
+          };
         }
       })
       .catch(() => {
