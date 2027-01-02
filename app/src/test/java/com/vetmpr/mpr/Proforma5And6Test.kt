@@ -67,7 +67,7 @@ class Proforma5And6Test {
         assertEquals("2", kpi.staffPresentRows)
 
         val warnings = MprValidator.validate(out)
-        assertTrue(warnings.any { it.contains("शेष") || it.contains("s6_r2") || it.contains("CL") })
+        assertTrue(warnings.any { it.cellId == "s6_r2_cl_bal" && it.message.contains("शेष") })
     }
 
     @Test
