@@ -334,7 +334,7 @@ fun PhotoScannerCard(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Google AI Studio (aistudio.google.com) की Key पेस्ट करें — सेव करते ही ऑटो-वेरिफाई हो जाएगी और चारों प्रपत्र परफेक्ट भरेंगे।",
+                            text = "Google AI Studio (aistudio.google.com) की Key पेस्ट करें — सेव करते ही ऑटो-वेरिफाई हो जाएगी और सभी 6 प्रपत्र परफेक्ट भरेंगे।",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -647,7 +647,7 @@ fun PhotoScannerCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "${photos.size}/8 फोटो तैयार (एक साथ चारों प्रपत्रों की फोटो चुन सकते हैं)",
+                        text = "${photos.size}/8 फोटो तैयार (एक साथ सभी 6 प्रपत्रों की फोटो चुन सकते हैं)",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f)
@@ -745,7 +745,7 @@ fun PhotoScannerCard(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = if (photos.size > 1) {
-                            "${photos.size} फोटो से चारों शीट भरें"
+                            "${photos.size} फोटो से सभी शीट भरें"
                         } else {
                             stringResource(R.string.btn_fill_from_photos)
                         },

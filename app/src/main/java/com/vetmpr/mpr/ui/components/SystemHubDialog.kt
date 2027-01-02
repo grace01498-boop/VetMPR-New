@@ -250,14 +250,14 @@ private fun AnalyticsTab(
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Bar Chart across all 4 proformas
+        // Bar Chart across all 6 proformas
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         ) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "चारों प्रपत्रों का तुलनात्मक चार्ट (इस माह)",
+                    text = "मुख्य प्रपत्रों का तुलनात्मक चार्ट (इस माह)",
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
                 )
                 val barItems = listOf(
@@ -411,6 +411,8 @@ private fun AnalyticsTab(
                         MprSheet.SEX_SORTED -> 14f
                         MprSheet.CONVENTIONAL -> 14f
                         MprSheet.VACCINATION -> 16f
+                        MprSheet.AMOUNT_DEPOSIT -> 18f
+                        MprSheet.ATTENDANCE -> 24f
                     }
                     val pct = (count / target).coerceIn(0f, 1f)
                     Column(

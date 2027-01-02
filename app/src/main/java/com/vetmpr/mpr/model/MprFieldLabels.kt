@@ -59,6 +59,8 @@ object MprFieldLabels {
         cellId.startsWith("s2_") -> MprSheet.SEX_SORTED
         cellId.startsWith("s3_") -> MprSheet.CONVENTIONAL
         cellId.startsWith("s4_") -> MprSheet.VACCINATION
+        cellId.startsWith("s5_") -> MprSheet.AMOUNT_DEPOSIT
+        cellId.startsWith("s6_") -> MprSheet.ATTENDANCE
         else -> null
     }
 
@@ -67,18 +69,23 @@ object MprFieldLabels {
                 "s1_month", "s1_date", "s1_t1_lbl",
                 "s2_office", "s2_district", "s2_month",
                 "s3_office", "s3_district", "s3_month",
-                "s4_dist", "s4_month"
+                "s4_dist", "s4_month",
+                "s5_office", "s5_kramank", "s5_month", "s5_date",
+                "s6_office", "s6_month"
             )
         ) return true
-        return Regex("^s1_t3_r[1-4]_type$").matches(cellId)
+        if (Regex("^s1_t3_r[1-4]_type$").matches(cellId)) return true
+        if (Regex("^s6_r[1-8]_(name|post)$").matches(cellId)) return true
+        if (Regex("^s6_r[1-8]_d([1-9]|[12][0-9]|3[01])$").matches(cellId)) return true
+        return false
     }
 
     fun isMonthField(cellId: String): Boolean =
-        cellId in setOf("s1_month", "s2_month", "s3_month", "s4_month")
+        cellId in setOf("s1_month", "s2_month", "s3_month", "s4_month", "s5_month", "s6_month")
 
-    fun isDateField(cellId: String): Boolean = cellId == "s1_date"
+    fun isDateField(cellId: String): Boolean = cellId in setOf("s1_date", "s5_date")
 
-    /** True only for real, editable cell IDs belonging to the 4 official MPR schemas. */
+    /** True only for real, editable cell IDs belonging to the 6 official MPR schemas. */
     fun isValidEditableCellId(id: String): Boolean {
         if (MprCalculator.isReadOnlyId(id)) return false
         // Sheet 1
@@ -137,6 +144,17 @@ object MprFieldLabels {
             val c = it.groupValues[2].toIntOrNull() ?: return false
             return c in 2..23
         }
+
+        // Sheet 5 (Amount Deposit — AMOUNT_DEPOSITE PDF)
+        if (id in setOf("s5_office", "s5_kramank", "s5_month", "s5_date")) return true
+        if (id in setOf("s5_fee_conv_ai", "s5_fee_conv_ds", "s5_fee_ss_ai", "s5_fee_ss_ds")) return true
+        Regex("^s5_[cs]_c([1-9]|10|12|13|14)$").matchEntire(id)?.let { return true }
+
+        // Sheet 6 (Staff Attendance 16..31 to 1..15 — ATTENDENCE_FORMATE_NEW PDF)
+        if (id in setOf("s6_office", "s6_month", "s6_cl_quota")) return true
+        Regex("^s6_r([1-8])_(name|post|cl_m|cl_lm|l_gh|l_pl|l_med|l_ccl|l_wo)$").matchEntire(id)?.let { return true }
+        Regex("^s6_r([1-8])_d([1-9]|[12][0-9]|3[01])$").matchEntire(id)?.let { return true }
+
         return false
     }
 
@@ -247,6 +265,43 @@ object MprFieldLabels {
             val st = s4StockNames["s4_st${it.groupValues[1]}"] ?: "Stock ${it.groupValues[1]}"
             val c = it.groupValues[2].toIntOrNull() ?: return id
             return "Stock ($st) · ${s4Cols[c] ?: "Col $c"}"
+        }
+        // Sheet 5 (Amount Deposit)
+        when (id) {
+            "s5_office" -> return "कार्यालय (Office)"
+            "s5_kramank" -> return "क्रमांक (Order No.)"
+            "s5_month" -> return "माह (Month)"
+            "s5_date" -> return "दिनांक (Date)"
+            "s5_fee_conv_ai" -> return "40. Conv. AI Fee @Rs50"
+            "s5_fee_conv_ds" -> return "40. Conv. Doorstep @Rs10"
+            "s5_fee_ss_ai" -> return "40. Sex Sorted Fee @Rs70"
+            "s5_fee_ss_ds" -> return "40. Sex Sorted Doorstep @Rs10"
+            "s5_fee_total" -> return "40. TOTAL Rs/-"
+            "s5_c_tot" -> return "15. Conventional AI Total"
+            "s5_s_tot" -> return "16. Sex Sorted AI Total"
+        }
+        Regex("^s5_([cs])_c(\\d+)$").matchEntire(id)?.let {
+            val sec = if (it.groupValues[1] == "c") "15. Conv AI" else "16. Sex Sorted"
+            val c = it.groupValues[2].toIntOrNull() ?: return id
+            val breed = (MprSchemaSpec.s5CattleBreeds + MprSchemaSpec.s5BuffaloBreeds).toMap()[c] ?: "Col $c"
+            return "$sec · $breed"
+        }
+        // Sheet 6 (Staff Attendance)
+        when (id) {
+            "s6_office" -> return "कार्यालय (Office)"
+            "s6_month" -> return "उपस्थिति माह"
+            "s6_cl_quota" -> return "वार्षिक आकस्मिक अवकाश सीमा"
+        }
+        Regex("^s6_r([1-8])_name$").matchEntire(id)?.let { return "Staff ${it.groupValues[1]} · कार्मिक का नाम" }
+        Regex("^s6_r([1-8])_post$").matchEntire(id)?.let { return "Staff ${it.groupValues[1]} · पद" }
+        Regex("^s6_r([1-8])_d(\\d+)$").matchEntire(id)?.let { return "Staff ${it.groupValues[1]} · तारीख ${it.groupValues[2]}" }
+        Regex("^s6_r([1-8])_cl_m$").matchEntire(id)?.let { return "Staff ${it.groupValues[1]} · CL (माह में)" }
+        Regex("^s6_r([1-8])_cl_lm$").matchEntire(id)?.let { return "Staff ${it.groupValues[1]} · CL (गत माह तक)" }
+        Regex("^s6_r([1-8])_cl_tot$").matchEntire(id)?.let { return "Staff ${it.groupValues[1]} · CL (कुल)" }
+        Regex("^s6_r([1-8])_cl_bal$").matchEntire(id)?.let { return "Staff ${it.groupValues[1]} · CL (शेष)" }
+        Regex("^s6_r([1-8])_(l_gh|l_pl|l_med|l_ccl|l_wo)$").matchEntire(id)?.let {
+            val lbl = MprSchemaSpec.s6OtherLeaveCols.toMap()[it.groupValues[2]] ?: it.groupValues[2]
+            return "Staff ${it.groupValues[1]} · $lbl"
         }
         return id
     }

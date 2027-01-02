@@ -148,7 +148,7 @@ class VetMprViewModel(
     fun updateCenterName(value: String) = updateSyncedMeta(
         primaryKey = "meta_center",
         value = value,
-        mirrorKeys = listOf("s1_t1_lbl", "s2_office", "s3_office")
+        mirrorKeys = listOf("s1_t1_lbl", "s2_office", "s3_office", "s5_office", "s6_office")
     )
 
     fun updateDistrict(value: String) = updateSyncedMeta(
@@ -166,13 +166,13 @@ class VetMprViewModel(
     fun updateAllMonths(month: String) = updateSyncedMeta(
         primaryKey = "meta_month",
         value = month,
-        mirrorKeys = listOf("s1_month", "s2_month", "s3_month", "s4_month")
+        mirrorKeys = listOf("s1_month", "s2_month", "s3_month", "s4_month", "s5_month", "s6_month")
     )
 
     fun updateSharedDate(date: String) = updateSyncedMeta(
         primaryKey = "meta_date",
         value = date,
-        mirrorKeys = listOf("s1_date")
+        mirrorKeys = listOf("s1_date", "s5_date")
     )
 
     private fun updateSyncedMeta(primaryKey: String, value: String, mirrorKeys: List<String>) {
@@ -205,16 +205,16 @@ class VetMprViewModel(
             if (cleanedValue.isEmpty()) merged.remove(cellId) else merged[cellId] = cleanedValue
             // Keep shared meta mirror in sync when edited from individual sheet header
             when (cellId) {
-                "s1_t1_lbl", "s2_office", "s3_office" -> {
+                "s1_t1_lbl", "s2_office", "s3_office", "s5_office", "s6_office" -> {
                     if (cleanedValue.isNotEmpty()) merged["meta_center"] = cleanedValue
                 }
                 "s2_district", "s3_district", "s4_dist" -> {
                     if (cleanedValue.isNotEmpty()) merged["meta_district"] = cleanedValue
                 }
-                "s1_month", "s2_month", "s3_month", "s4_month" -> {
+                "s1_month", "s2_month", "s3_month", "s4_month", "s5_month", "s6_month" -> {
                     if (cleanedValue.isNotEmpty()) merged["meta_month"] = cleanedValue
                 }
-                "s1_date" -> {
+                "s1_date", "s5_date" -> {
                     if (cleanedValue.isNotEmpty()) merged["meta_date"] = cleanedValue
                 }
             }
@@ -705,13 +705,15 @@ class VetMprViewModel(
             }
 
             // If photo extracted a month/date, sync it to shared Centre header too
-            val anyMonth = listOf("s1_month", "s2_month", "s3_month", "s4_month")
+            val anyMonth = listOf("s1_month", "s2_month", "s3_month", "s4_month", "s5_month", "s6_month")
                 .firstNotNullOfOrNull { merged[it]?.takeIf { v -> v.isNotBlank() && it in appliedKeys } }
             if (anyMonth != null) {
                 merged["meta_month"] = anyMonth
             }
-            if ("s1_date" in appliedKeys && !merged["s1_date"].isNullOrBlank()) {
-                merged["meta_date"] = merged["s1_date"]!!
+            val anyDate = listOf("s1_date", "s5_date")
+                .firstNotNullOfOrNull { merged[it]?.takeIf { v -> v.isNotBlank() && it in appliedKeys } }
+            if (anyDate != null) {
+                merged["meta_date"] = anyDate
             }
 
             val computed = MprCalculator.recalculate(merged)
@@ -767,7 +769,7 @@ class VetMprViewModel(
         }
     }
 
-    /** Clears ONLY the currently selected sheet while preserving all other 3 sheets & Centre profile. */
+    /** Clears ONLY the currently selected sheet while preserving all other 5 sheets & Centre profile. */
     fun clearActiveSheet() {
         val state = _uiState.value
         val sheet = state.activeSheet
@@ -777,6 +779,8 @@ class VetMprViewModel(
             MprSheet.SEX_SORTED -> "s2_"
             MprSheet.CONVENTIONAL -> "s3_"
             MprSheet.VACCINATION -> "s4_"
+            MprSheet.AMOUNT_DEPOSIT -> "s5_"
+            MprSheet.ATTENDANCE -> "s6_"
         }
         val kept = state.editableCells.toMutableMap()
         val keysToRemove = kept.keys.filter { it.startsWith(prefix) }
@@ -807,6 +811,16 @@ class VetMprViewModel(
                 if (district.isNotBlank()) kept["s4_dist"] = district
                 if (month.isNotBlank()) kept["s4_month"] = month
             }
+            MprSheet.AMOUNT_DEPOSIT -> {
+                if (center.isNotBlank()) kept["s5_office"] = center
+                if (month.isNotBlank()) kept["s5_month"] = month
+                if (date.isNotBlank()) kept["s5_date"] = date
+            }
+            MprSheet.ATTENDANCE -> {
+                if (center.isNotBlank()) kept["s6_office"] = center
+                if (month.isNotBlank()) kept["s6_month"] = month
+                kept["s6_cl_quota"] = MprSchemaSpec.s6DefaultClQuota.toString()
+            }
         }
         val remainingAi = state.aiFilledKeys.filterNot { it.startsWith(prefix) }.toSet()
         FormStore.save(appContext, kept)
@@ -820,13 +834,13 @@ class VetMprViewModel(
                 kpiSummary = MprCalculator.computeKpiSummary(computed),
                 canUndo = true,
                 undoLabel = "${sheet.shortTitle} का डेटा वापस लाएं",
-                statusBanner = "🗑 सिर्फ़ ${sheet.shortTitle} (${sheet.hindiHint}) का डेटा साफ़ हो गया — बाकी 3 प्रपत्र सुरक्षित हैं।",
+                statusBanner = "🗑 सिर्फ़ ${sheet.shortTitle} (${sheet.hindiHint}) का डेटा साफ़ हो गया — बाकी 5 प्रपत्र सुरक्षित हैं।",
                 statusIsError = false
             )
         }
     }
 
-    /** Clears monthly data across all 4 sheets while keeping saved Centre Name, Block & District intact! */
+    /** Clears monthly data across all 6 sheets while keeping saved Centre Name, Block & District intact! */
     fun clearAllData() {
         val state = _uiState.value
         undoSnapshot = Pair(state.editableCells.toMap(), state.aiFilledKeys.toSet())
@@ -840,6 +854,8 @@ class VetMprViewModel(
             kept["s1_t1_lbl"] = center
             kept["s2_office"] = center
             kept["s3_office"] = center
+            kept["s5_office"] = center
+            kept["s6_office"] = center
         }
         if (district.isNotBlank()) {
             kept["meta_district"] = district
@@ -863,15 +879,15 @@ class VetMprViewModel(
                 pendingReview = null,
                 progressText = "",
                 canUndo = true,
-                undoLabel = "चारों प्रपत्रों का डेटा वापस लाएं",
+                undoLabel = "सभी 6 प्रपत्रों का डेटा वापस लाएं",
                 aiState = AiExtractionState.Idle,
-                statusBanner = "🗑 चारों प्रपत्रों का डेटा साफ़ कर दिया गया है (केंद्र का विवरण सुरक्षित है)। गलती से हुआ हो तो 'वापस लाएं' दबाएं।",
+                statusBanner = "🗑 सभी 6 प्रपत्रों का डेटा साफ़ कर दिया गया है (केंद्र का विवरण सुरक्षित है)। गलती से हुआ हो तो 'वापस लाएं' दबाएं।",
                 statusIsError = false
             )
         }
     }
 
-    /** Full factory reset of all 4 sheets AND Centre Name, Block, District, Month, Date (keeps saved API key safe!). */
+    /** Full factory reset of all 6 sheets AND Centre Name, Block, District, Month, Date (keeps saved API key safe!). */
     fun clearAllIncludingCentre() {
         val state = _uiState.value
         undoSnapshot = Pair(state.editableCells.toMap(), state.aiFilledKeys.toSet())
@@ -928,7 +944,7 @@ class VetMprViewModel(
         }
     }
 
-    /** Loads a saved monthly MPR record back into all 4 proformas (with 1-tap Undo!). */
+    /** Loads a saved monthly MPR record back into all 6 proformas (with 1-tap Undo!). */
     fun loadArchivedMonth(record: MprMonthRecord) {
         val state = _uiState.value
         undoSnapshot = Pair(state.editableCells.toMap(), state.aiFilledKeys.toSet())
@@ -937,7 +953,11 @@ class VetMprViewModel(
         // Ensure synced meta header stays consistent on restore
         if (restored["meta_month"].isNullOrBlank()) restored["meta_month"] = record.month
         if (restored["meta_center"].isNullOrBlank()) {
-            val c = restored["s1_t1_lbl"].orEmpty().ifBlank { restored["s3_office"].orEmpty() }.ifBlank { restored["s2_office"].orEmpty() }
+            val c = restored["s1_t1_lbl"].orEmpty()
+                .ifBlank { restored["s3_office"].orEmpty() }
+                .ifBlank { restored["s2_office"].orEmpty() }
+                .ifBlank { restored["s5_office"].orEmpty() }
+                .ifBlank { restored["s6_office"].orEmpty() }
             if (c.isNotBlank()) restored["meta_center"] = c
         }
         if (restored["meta_district"].isNullOrBlank()) {
@@ -956,7 +976,7 @@ class VetMprViewModel(
                 kpiSummary = MprCalculator.computeKpiSummary(computed),
                 canUndo = true,
                 undoLabel = "पिछले माह पर वापस लाएं",
-                statusBanner = "✅ ${record.label} की पूरी MPR चारों प्रपत्रों में खुल गई!",
+                statusBanner = "✅ ${record.label} की पूरी MPR सभी 6 प्रपत्रों में खुल गई!",
                 statusIsError = false
             )
         }
@@ -1046,6 +1066,169 @@ class VetMprViewModel(
         AuditLogStore.log(appContext, AuditCategory.DATA, "Undo restored previous form state")
     }
 
+    /** Copies breedwise AI counts & deposited fee amounts from Proforma 3 (Conv) & Proforma 4 (Sex Sorted) into Proforma 5. */
+    fun syncAmountDepositFromBreeding() {
+        val state = _uiState.value
+        undoSnapshot = Pair(state.editableCells.toMap(), state.aiFilledKeys.toSet())
+        val merged = state.editableCells.toMutableMap()
+        val computed = state.computedCells
+        val updatedKeys = mutableSetOf<String>()
+
+        // Conventional AI counts from Proforma 3 (s3_r0_c1..10 & c12..13)
+        ((1..10) + listOf(12, 13)).forEach { col ->
+            val v = computed["s3_r0_c$col"].orEmpty().trim()
+            val target = "s5_c_c$col"
+            if (v.isNotEmpty() && v != "0") {
+                merged[target] = v
+                updatedKeys += target
+            }
+        }
+        // Sex Sorted AI counts from Proforma 4 (s2_r0_c1..10 & c12..13)
+        ((1..10) + listOf(12, 13)).forEach { col ->
+            val v = computed["s2_r0_c$col"].orEmpty().trim()
+            val target = "s5_s_c$col"
+            if (v.isNotEmpty() && v != "0") {
+                merged[target] = v
+                updatedKeys += target
+            }
+        }
+        // Fee heads from Proforma 3 & 4 during-month calculated rupees
+        listOf(
+            "s3_f2_dm" to "s5_fee_conv_ai",
+            "s3_f4_dm" to "s5_fee_conv_ds",
+            "s2_f2_dm" to "s5_fee_ss_ai",
+            "s2_f4_dm" to "s5_fee_ss_ds"
+        ).forEach { (src, dst) ->
+            val v = computed[src].orEmpty().trim()
+            if (v.isNotEmpty()) {
+                merged[dst] = v
+                updatedKeys += dst
+            }
+        }
+        val center = merged["meta_center"].orEmpty()
+        val month = merged["meta_month"].orEmpty()
+        val date = merged["meta_date"].orEmpty()
+        if (center.isNotBlank() && merged["s5_office"].isNullOrBlank()) merged["s5_office"] = center
+        if (month.isNotBlank() && merged["s5_month"].isNullOrBlank()) merged["s5_month"] = month
+        if (date.isNotBlank() && merged["s5_date"].isNullOrBlank()) merged["s5_date"] = date
+
+        val newComputed = MprCalculator.recalculate(merged)
+        FormStore.save(appContext, merged)
+        val savedRec = MprArchiveStore.saveCurrentMonth(appContext, merged)
+        val archNote = savedRec?.let { " • रिकॉर्ड सेव: ${it.label}" }.orEmpty()
+        _uiState.update {
+            it.copy(
+                editableCells = merged,
+                computedCells = newComputed,
+                archivedRecords = MprArchiveStore.list(appContext),
+                sheetFilledCounts = computeSheetCounts(merged),
+                kpiSummary = MprCalculator.computeKpiSummary(newComputed),
+                canUndo = true,
+                undoLabel = "प्रपत्र 5 सिंक से पहले वाला डेटा वापस लाएं",
+                statusBanner = if (updatedKeys.isEmpty()) {
+                    "प्रपत्र 3 (Conventional) या प्रपत्र 4 (Sex Sorted) में अभी AI/शुल्क डेटा खाली है।"
+                } else {
+                    "✅ प्रपत्र 3 व 4 से ${updatedKeys.size} AI व शुल्क मान प्रपत्र 5 में भर दिए गए$archNote।"
+                },
+                statusIsError = false
+            )
+        }
+    }
+
+    /** Fills all empty attendance day cells (16..31 & 1..15) for the given staff row with "P". */
+    fun fillAllPresentForRow(rowIdx: Int) {
+        if (rowIdx !in 1..MprSchemaSpec.s6MaxStaffRows) return
+        val state = _uiState.value
+        undoSnapshot = Pair(state.editableCells.toMap(), state.aiFilledKeys.toSet())
+        val merged = state.editableCells.toMutableMap()
+        var changed = 0
+        MprSchemaSpec.s6AttendanceDays.forEach { d ->
+            val key = "s6_r${rowIdx}_d$d"
+            if (merged[key].isNullOrBlank()) {
+                merged[key] = "P"
+                changed++
+            }
+        }
+        val newComputed = MprCalculator.recalculate(merged)
+        FormStore.save(appContext, merged)
+        MprArchiveStore.saveCurrentMonth(appContext, merged)
+        val staffLabel = merged["s6_r${rowIdx}_name"].orEmpty().ifBlank { "कार्मिक $rowIdx" }
+        _uiState.update {
+            it.copy(
+                editableCells = merged,
+                computedCells = newComputed,
+                archivedRecords = MprArchiveStore.list(appContext),
+                sheetFilledCounts = computeSheetCounts(merged),
+                kpiSummary = MprCalculator.computeKpiSummary(newComputed),
+                canUndo = true,
+                undoLabel = "उपस्थिति बदलाव वापस लाएं",
+                statusBanner = if (changed > 0) {
+                    "✅ $staffLabel के $changed खाली दिनों में 'P' भर दिया गया।"
+                } else {
+                    "$staffLabel के सभी 31 दिन पहले से भरे हुए हैं।"
+                },
+                statusIsError = false
+            )
+        }
+    }
+
+    /** Counts CL, GH, PL, ML/MED, CCL, and WO marks from the 31-day attendance grid into Leave Summary cells. */
+    fun countAttendanceLeavesFromGrid() {
+        val state = _uiState.value
+        undoSnapshot = Pair(state.editableCells.toMap(), state.aiFilledKeys.toSet())
+        val merged = state.editableCells.toMutableMap()
+        var updatedRows = 0
+        for (r in 1..MprSchemaSpec.s6MaxStaffRows) {
+            val marks = MprSchemaSpec.s6AttendanceDays.mapNotNull { d ->
+                merged["s6_r${r}_d$d"]?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
+            }
+            if (marks.isEmpty()) continue
+            var cl = 0
+            var gh = 0
+            var pl = 0
+            var med = 0
+            var ccl = 0
+            var wo = 0
+            marks.forEach { tok ->
+                when (tok) {
+                    "CL" -> cl++
+                    "GH" -> gh++
+                    "PL" -> pl++
+                    "ML", "MED" -> med++
+                    "CCL" -> ccl++
+                    "WO" -> wo++
+                }
+            }
+            merged["s6_r${r}_cl_m"] = cl.toString()
+            merged["s6_r${r}_l_gh"] = gh.toString()
+            merged["s6_r${r}_l_pl"] = pl.toString()
+            merged["s6_r${r}_l_med"] = med.toString()
+            merged["s6_r${r}_l_ccl"] = ccl.toString()
+            merged["s6_r${r}_l_wo"] = wo.toString()
+            updatedRows++
+        }
+        val newComputed = MprCalculator.recalculate(merged)
+        FormStore.save(appContext, merged)
+        MprArchiveStore.saveCurrentMonth(appContext, merged)
+        _uiState.update {
+            it.copy(
+                editableCells = merged,
+                computedCells = newComputed,
+                archivedRecords = MprArchiveStore.list(appContext),
+                sheetFilledCounts = computeSheetCounts(merged),
+                kpiSummary = MprCalculator.computeKpiSummary(newComputed),
+                canUndo = true,
+                undoLabel = "अवकाश गणना से पहले वाला डेटा वापस लाएं",
+                statusBanner = if (updatedRows > 0) {
+                    "✅ $updatedRows कार्मिकों के CL व अन्य अवकाश दैनिक ग्रिड से स्वतः गिन लिए गए (शेष CL ऑटो-अपडेट)।"
+                } else {
+                    "दैनिक उपस्थिति ग्रिड (16 से 15) में अभी कोई उपस्थिति चिह्न नहीं भरा है।"
+                },
+                statusIsError = false
+            )
+        }
+    }
+
     private fun computeSheetCounts(cells: Map<String, String>): Map<MprSheet, Int> {
         val counts = mutableMapOf<MprSheet, Int>()
         MprSheet.entries.forEach { counts[it] = 0 }
@@ -1054,9 +1237,10 @@ class VetMprViewModel(
         cells.forEach { (k, v) ->
             if (v.isBlank()) return@forEach
             val sheet = MprFieldLabels.sheetFor(k) ?: return@forEach
-            // Exclude synced default centre/district labels from numeric filled count
-            if (k in setOf("s1_t1_lbl", "s2_office", "s3_office") && v == center) return@forEach
+            // Exclude synced default centre/district labels & default CL quota from filled count
+            if (k in setOf("s1_t1_lbl", "s2_office", "s3_office", "s5_office", "s6_office") && v == center) return@forEach
             if (k in setOf("s2_district", "s3_district", "s4_dist") && (v == district || v == "Sri Ganganagar")) return@forEach
+            if (k == "s6_cl_quota" && v == MprSchemaSpec.s6DefaultClQuota.toString()) return@forEach
             counts[sheet] = (counts[sheet] ?: 0) + 1
         }
         return counts
@@ -1065,6 +1249,8 @@ class VetMprViewModel(
     private fun detectSheet(detectedSheet: String): MprSheet? {
         val s = detectedSheet.lowercase()
         return when {
+            s.contains("attend") || s.contains("उपस्थिति") || s.contains("leave") || s.contains("अवकाश") -> MprSheet.ATTENDANCE
+            s.contains("amount") || s.contains("deposit") || s.contains("fee") || s.contains("शुल्क") -> MprSheet.AMOUNT_DEPOSIT
             s.contains("vacc") || s.contains("टीका") || s.contains("टीकाकरण") -> MprSheet.VACCINATION
             s.contains("sex") || s.contains("sorted") || s.contains("सॉर्ट") -> MprSheet.SEX_SORTED
             s.contains("conventional") || s.contains("कन्वेंशनल") -> MprSheet.CONVENTIONAL

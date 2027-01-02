@@ -31,6 +31,18 @@ enum class MprSheet(
         shortTitle = "4. Sex Sorted",
         hindiHint = "सेक्स सॉर्टेड",
         officialTitle = "Monthly Progress Report (Breeding Activities with Sex Sorted Semen) (2025-26)"
+    ),
+    AMOUNT_DEPOSIT(
+        index = 4,
+        shortTitle = "5. Fee Deposit",
+        hindiHint = "शुल्क जमा",
+        officialTitle = "माह का कृत्रिम गर्भाधान एवं परिसेवा शुल्क (AI & Doorstep Fee Deposit)"
+    ),
+    ATTENDANCE(
+        index = 5,
+        shortTitle = "6. Attendance",
+        hindiHint = "उपस्थिति",
+        officialTitle = "राजस्थान सरकार — उपस्थिति प्रतिवेदन (16 से 15)"
     )
 }
 
@@ -52,7 +64,8 @@ data class MprKpiSummary(
     val sexSortedAiMonth: String = "0",
     val conventionalAiMonth: String = "0",
     val vaccinationsMonth: String = "0",
-    val totalFeesDepositedRs: String = "0"
+    val totalFeesDepositedRs: String = "0",
+    val staffPresentRows: String = "0"
 )
 
 object MprSchemaSpec {
@@ -193,5 +206,46 @@ object MprSchemaSpec {
         "s4_t_ppr" to "PPR",
         "s4_t_arv" to "ARV",
         "s4_t_csf" to "CSF"
+    )
+
+    // Proforma 5: AMOUNT_DEPOSITE (AI & Doorstep Fee)
+    val s5CattleBreeds = listOf(
+        1 to "Gir",
+        2 to "Rathi",
+        3 to "Tharparkar",
+        4 to "Sahiwal",
+        5 to "Kankrej",
+        6 to "Other(Cattle)",
+        7 to "Cross-bred (HF 50%)",
+        8 to "Cross-bred (JR 50%)",
+        9 to "HF(100%)",
+        10 to "JR(100%)"
+    )
+
+    val s5BuffaloBreeds = listOf(
+        12 to "Murrah",
+        13 to "Surti",
+        14 to "OTHER(Buffalo)"
+    )
+
+    val s5FeeRows = listOf(
+        Triple("s5_fee_conv_ai", "Conventional Semen AI", "Conventional AI Fee@Rs50/Straw( RS.)"),
+        Triple("s5_fee_conv_ds", "Conventional Semen AI", "Doorstep Fee@Rs10( RS.)"),
+        Triple("s5_fee_ss_ai", "Sex Sorted Semen AI", "Sex Sorted AI Fee@Rs70/Straw( RS.)"),
+        Triple("s5_fee_ss_ds", "Sex Sorted Semen AI", "Doorstep Fee@Rs10( RS.)")
+    )
+
+    // Proforma 6: ATTENDENCE_FORMATE_NEW (16..31 to 1..15)
+    val s6AttendanceDays: List<Int> = (16..31).toList() + (1..15).toList()
+    const val s6DefaultStaffRows = 5
+    const val s6MaxStaffRows = 8
+    const val s6DefaultClQuota = 15
+
+    val s6OtherLeaveCols = listOf(
+        "l_gh" to "राजकीय आवकाश",
+        "l_pl" to "उपार्जित अवकाश (PL)",
+        "l_med" to "परिवर्तित अवकाश (मेडिकल)",
+        "l_ccl" to "चाइल्ड केयर लीव (CCL)",
+        "l_wo" to "साप्ताहिक अवकाश"
     )
 }

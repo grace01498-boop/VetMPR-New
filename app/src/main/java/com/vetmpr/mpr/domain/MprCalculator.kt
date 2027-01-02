@@ -106,6 +106,8 @@ object MprCalculator {
             val c = id.substringAfterLast("_c").toIntOrNull()
             if (c != null && c in s4VacAutoCols) return true
         }
+        if (id in setOf("s5_fee_total", "s5_c_tot", "s5_s_tot")) return true
+        if (Regex("^s6_r[1-8]_cl_(tot|bal)$").matches(id)) return true
         return false
     }
 
@@ -298,6 +300,24 @@ object MprCalculator {
             setIf("s4_st5_c$c", anyHas(ids), num("s4_st0_c$c") + num("s4_st1_c$c") + num("s4_st2_c$c") - num("s4_st3_c$c") - num("s4_st4_c$c"))
         }
 
+        // ==================== SHEET 5 — AMOUNT DEPOSIT (AI FEE) ====================
+        val s5Cols = listOf(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13, 14)
+        val s5ConvIds = s5Cols.map { "s5_c_c$it" }
+        val s5SsIds = s5Cols.map { "s5_s_c$it" }
+        setIf("s5_c_tot", anyHas(s5ConvIds), s5ConvIds.sumOf { num(it) })
+        setIf("s5_s_tot", anyHas(s5SsIds), s5SsIds.sumOf { num(it) })
+        val s5FeeIds = listOf("s5_fee_conv_ai", "s5_fee_conv_ds", "s5_fee_ss_ai", "s5_fee_ss_ds")
+        setIf("s5_fee_total", anyHas(s5FeeIds), s5FeeIds.sumOf { num(it) })
+
+        // ==================== SHEET 6 — STAFF ATTENDANCE (16 TO 15) ====================
+        val clQuota = if (has("s6_cl_quota")) num("s6_cl_quota") else 15.0
+        for (r in 1..8) {
+            val hasCl = anyHas(listOf("s6_r${r}_cl_m", "s6_r${r}_cl_lm"))
+            val clTot = num("s6_r${r}_cl_m") + num("s6_r${r}_cl_lm")
+            setIf("s6_r${r}_cl_tot", hasCl, clTot)
+            setIf("s6_r${r}_cl_bal", hasCl, clQuota - clTot)
+        }
+
         return m
     }
 
@@ -307,13 +327,17 @@ object MprCalculator {
         val sexSortedMonth = num("s2_r0_c15")
         val conventionalMonth = num("s3_r0_c15")
         val vacMonth = num("s4_tot_dm_c23")
-        val feesMonth = num("s2_f2_dm") + num("s2_f4_dm") + num("s3_f2_dm") + num("s3_f4_dm")
+        val feeBreeding = num("s2_f2_dm") + num("s2_f4_dm") + num("s3_f2_dm") + num("s3_f4_dm")
+        val feeDeposit = num("s5_fee_total")
+        val feesMonth = if (feeDeposit > 0.0) feeDeposit else feeBreeding
+        val staffRows = (1..8).count { !computed["s6_r${it}_name"].isNullOrBlank() }
         return MprKpiSummary(
             treatedTotalMonth = formatNum(treatedMonth),
             sexSortedAiMonth = formatNum(sexSortedMonth),
             conventionalAiMonth = formatNum(conventionalMonth),
             vaccinationsMonth = formatNum(vacMonth),
-            totalFeesDepositedRs = formatNum(feesMonth)
+            totalFeesDepositedRs = formatNum(feesMonth),
+            staffPresentRows = staffRows.toString()
         )
     }
 

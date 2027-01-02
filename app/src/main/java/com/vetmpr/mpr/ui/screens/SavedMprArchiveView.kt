@@ -398,7 +398,7 @@ private fun ArchivedMonthCard(
                 }
             }
 
-            // Mini KPI strip for all 4 proformas
+            // Mini KPI strip for all 6 proformas
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -409,7 +409,8 @@ private fun ArchivedMonthCard(
                 ArchiveMiniPill("2. टीकाकरण", kpi.vaccinationsMonth)
                 ArchiveMiniPill("3. कन्वें.", kpi.conventionalAiMonth)
                 ArchiveMiniPill("4. सेक्स सॉर्ट", kpi.sexSortedAiMonth)
-                ArchiveMiniPill("शुल्क", "₹${kpi.totalFeesDepositedRs}")
+                ArchiveMiniPill("5. शुल्क जमा", "₹${kpi.totalFeesDepositedRs}")
+                ArchiveMiniPill("6. उपस्थिति", kpi.staffPresentRows)
             }
 
             Row(

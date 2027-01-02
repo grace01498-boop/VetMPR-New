@@ -75,7 +75,7 @@ object ArchiveBackupStore {
     ): ArchivedMonth {
         val nonEmpty = cells.filterValues { it.isNotBlank() }
         val month = nonEmpty["meta_month"].orEmpty().ifBlank {
-            listOf("s1_month", "s2_month", "s3_month", "s4_month")
+            listOf("s1_month", "s2_month", "s3_month", "s4_month", "s5_month", "s6_month")
                 .firstNotNullOfOrNull { nonEmpty[it]?.takeIf(String::isNotBlank) }
                 ?: SimpleDateFormat("MMMM yyyy", Locale.ENGLISH).format(Date())
         }

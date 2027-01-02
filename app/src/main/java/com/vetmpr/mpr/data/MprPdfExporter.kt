@@ -120,7 +120,7 @@ object MprPdfExporter {
             .replace(Regex("[^A-Za-z0-9]+"), "_").trim('_').take(24).ifBlank { "VetMPR" }
         val month = cells["meta_month"].orEmpty().ifBlank { cells["s1_month"].orEmpty() }
             .replace(Regex("[^A-Za-z0-9]+"), "_").trim('_').take(12)
-        val suffix = sheet?.name ?: "All_4_Proformas"
+        val suffix = sheet?.name ?: "All_6_Proformas"
         return buildString {
             append("VetMPR_").append(rawCentre)
             if (month.isNotBlank()) append("_").append(month)
@@ -243,7 +243,7 @@ object MprPdfExporter {
         y += 10f
         y = drawSectionBar(c, y, "Note")
         val notes = listOf(
-            "Next pages: the 4 official proformas with yearly cumulative (April–March) figures.",
+            "Next pages: the 6 official proformas with yearly cumulative (April–March) figures.",
             "During-month figures of every archived month are summed. Targets, upto-last-month",
             "columns and opening stock are not summed; closing stock balance is from the latest month."
         )
@@ -355,6 +355,8 @@ object MprPdfExporter {
         MprSheet.SEX_SORTED -> renderBreeding(doc, true, computed, startPage)
         MprSheet.CONVENTIONAL -> renderBreeding(doc, false, computed, startPage)
         MprSheet.VACCINATION -> renderVaccination(doc, computed, startPage)
+        MprSheet.AMOUNT_DEPOSIT -> renderAmountDeposit(doc, computed, startPage)
+        MprSheet.ATTENDANCE -> renderAttendance(doc, computed, startPage)
     }
 
     private fun beginPage(
@@ -646,5 +648,170 @@ object MprPdfExporter {
 
         doc.finishPage(p2)
         return pageNum
+    }
+
+    private fun renderAmountDeposit(doc: PdfDocument, m: Map<String, String>, startPage: Int): Int {
+        val office = m["s5_office"].orEmpty().ifBlank { m["meta_center"].orEmpty() }.ifBlank { "—" }
+        val kramank = m["s5_kramank"].orEmpty().ifBlank { "—" }
+        val month = m["s5_month"].orEmpty().ifBlank { m["meta_month"].orEmpty() }.ifBlank { "—" }
+        val date = m["s5_date"].orEmpty().ifBlank { m["meta_date"].orEmpty() }.ifBlank { "—" }
+        val (page, yStart) = beginPage(
+            doc = doc,
+            pageNum = startPage,
+            sheet = MprSheet.AMOUNT_DEPOSIT,
+            m = m,
+            extraMeta = "कार्यालय: $office  |  क्रमांक: $kramank  |  माह: $month",
+            subNote = "दिनांक: $date"
+        )
+        val c = page.canvas
+        var y = yStart
+
+        val wMain = listOf(222f, 118f, 322f, 140f)
+        fun drawAiBlock(paramTitle: String, prefix: String, totalId: String) {
+            y = drawSectionBar(c, y, paramTitle)
+            y = drawRow(
+                c, y, 13.5f, wMain,
+                listOf("MPR Parameter Name", "Item Name", "Item Sub Name", "NO. OF AI"),
+                isHeader = true
+            )
+            MprSchemaSpec.s5CattleBreeds.forEachIndexed { idx, (colIdx, breed) ->
+                y = drawRow(
+                    c, y, 11.4f, wMain,
+                    listOf(
+                        if (idx == 0) paramTitle else "",
+                        if (idx == 0) "Cattle" else "",
+                        breed,
+                        m["${prefix}_c$colIdx"].orEmpty()
+                    )
+                )
+            }
+            MprSchemaSpec.s5BuffaloBreeds.forEachIndexed { idx, (colIdx, breed) ->
+                y = drawRow(
+                    c, y, 11.4f, wMain,
+                    listOf(
+                        "",
+                        if (idx == 0) "Buffalo" else "",
+                        breed,
+                        m["${prefix}_c$colIdx"].orEmpty()
+                    )
+                )
+            }
+            y = drawRow(
+                c, y, 12.2f, wMain,
+                listOf("$paramTitle Total AI", "", "Total NO. OF AI", m[totalId].orEmpty()),
+                isTotal = true
+            )
+        }
+
+        drawAiBlock("15-Artificial Insemination (Conventional Semen)", "s5_c", "s5_c_tot")
+        y += 4f
+        drawAiBlock("16-Artificial Insemination (Sex Sorted Semen)", "s5_s", "s5_s_tot")
+        y += 4f
+
+        y = drawSectionBar(c, y, "40-Artificial Insemination Fee (कृत्रिम गर्भाधान एवं परिसेवा शुल्क)")
+        y = drawRow(
+            c, y, 13.5f, wMain,
+            listOf("MPR Parameter Name", "Parameter Item Name", "Parameter Item Sub Name", "Amount (Rs/-)"),
+            isHeader = true
+        )
+        MprSchemaSpec.s5FeeRows.forEachIndexed { idx, (cellId, grp, sub) ->
+            y = drawRow(
+                c, y, 13f, wMain,
+                listOf(
+                    if (idx == 0) "40-Artificial Insemination Fee" else "",
+                    grp,
+                    sub,
+                    m[cellId].orEmpty()
+                )
+            )
+        }
+        drawRow(
+            c, y, 14f, wMain,
+            listOf("TOTAL Rs/-", "", "Total Deposited Fee (Rs/-)", m["s5_fee_total"].orEmpty()),
+            isTotal = true
+        )
+
+        doc.finishPage(page)
+        return startPage + 1
+    }
+
+    private fun renderAttendance(doc: PdfDocument, m: Map<String, String>, startPage: Int): Int {
+        val office = m["s6_office"].orEmpty().ifBlank { m["meta_center"].orEmpty() }.ifBlank { "—" }
+        val month = m["s6_month"].orEmpty().ifBlank { m["meta_month"].orEmpty() }.ifBlank { "—" }
+        val quota = m["s6_cl_quota"].orEmpty().ifBlank { MprSchemaSpec.s6DefaultClQuota.toString() }
+        val (page, yStart) = beginPage(
+            doc = doc,
+            pageNum = startPage,
+            sheet = MprSheet.ATTENDANCE,
+            m = m,
+            extraMeta = "राजस्थान सरकार  |  कार्यालय: $office  |  उपस्थिति प्रतिवेदन माह: $month",
+            subNote = "वार्षिक CL सीमा: $quota (दिनांक 16 से 15)"
+        )
+        val c = page.canvas
+        var y = yStart
+
+        val activeMaxRow = (1..MprSchemaSpec.s6MaxStaffRows).lastOrNull { r ->
+            !m["s6_r${r}_name"].isNullOrBlank() ||
+                !m["s6_r${r}_post"].isNullOrBlank() ||
+                MprSchemaSpec.s6AttendanceDays.any { d -> !m["s6_r${r}_d$d"].isNullOrBlank() } ||
+                !m["s6_r${r}_cl_m"].isNullOrBlank() ||
+                !m["s6_r${r}_cl_lm"].isNullOrBlank()
+        } ?: MprSchemaSpec.s6DefaultStaffRows
+        val rowCount = maxOf(MprSchemaSpec.s6DefaultStaffRows, activeMaxRow)
+
+        y = drawSectionBar(c, y, "1. दैनिक उपस्थिति विवरण (तारीख 16 से 31 एवं 1 से 15 — 31 दिन)")
+        val dayW = (TABLE_W - 151f) / MprSchemaSpec.s6AttendanceDays.size
+        val wDaily = listOf(92f, 59f) + List(MprSchemaSpec.s6AttendanceDays.size) { dayW }
+        y = drawRow(
+            c, y, 17f, wDaily,
+            listOf("कार्मिक का नाम", "पद") + MprSchemaSpec.s6AttendanceDays.map { it.toString() },
+            isHeader = true
+        )
+        for (r in 1..rowCount) {
+            y = drawRow(
+                c, y, 18.5f, wDaily,
+                listOf(
+                    m["s6_r${r}_name"].orEmpty().ifBlank { "कार्मिक $r" },
+                    m["s6_r${r}_post"].orEmpty()
+                ) + MprSchemaSpec.s6AttendanceDays.map { d -> m["s6_r${r}_d$d"].orEmpty() }
+            )
+        }
+
+        y += 8f
+        y = drawSectionBar(c, y, "2. अवकाश का विवरण — आकस्मिक अवकाश (CL) एवं माह में अन्य अवकाश उपभोग")
+        val wLeave = listOf(120f, 74f, 52f, 54f, 50f, 50f, 80f, 80f, 80f, 80f, 82f)
+        y = drawRow(
+            c, y, 22f, wLeave,
+            listOf(
+                "कार्मिक का नाम",
+                "पद",
+                "CL माह में",
+                "CL गत माह",
+                "CL कुल",
+                "CL शेष",
+                "राजकीय\n(GH)",
+                "उपार्जित\n(PL)",
+                "मेडिकल\n(ML)",
+                "चाइल्ड केयर\n(CCL)",
+                "साप्ताहिक\n(WO)"
+            ),
+            isHeader = true
+        )
+        for (r in 1..rowCount) {
+            y = drawRow(
+                c, y, 19.5f, wLeave,
+                listOf(
+                    m["s6_r${r}_name"].orEmpty().ifBlank { "कार्मिक $r" },
+                    m["s6_r${r}_post"].orEmpty(),
+                    m["s6_r${r}_cl_m"].orEmpty(),
+                    m["s6_r${r}_cl_lm"].orEmpty(),
+                    m["s6_r${r}_cl_tot"].orEmpty(),
+                    m["s6_r${r}_cl_bal"].orEmpty()
+                ) + MprSchemaSpec.s6OtherLeaveCols.map { (key, _) -> m["s6_r${r}_$key"].orEmpty() }
+            )
+        }
+
+        doc.finishPage(page)
+        return startPage + 1
     }
 }

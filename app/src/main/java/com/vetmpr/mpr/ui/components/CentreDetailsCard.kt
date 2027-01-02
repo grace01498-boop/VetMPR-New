@@ -138,7 +138,7 @@ fun CentreDetailsCard(
                     verticalArrangement = Arrangement.spacedBy(Grid.Unit)
                 ) {
                     Text(
-                        text = "यहाँ भरा गया केंद्र विवरण चारों प्रपत्रों और प्रिंट/PDF के ऊपर अपने-आप लगेगा।",
+                        text = "यहाँ भरा गया केंद्र विवरण सभी 6 प्रपत्रों और प्रिंट/PDF के ऊपर अपने-आप लगेगा।",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary
                     )

@@ -67,11 +67,11 @@ object MprArchiveStore {
         if (dataCells == 0) return null
 
         val now = Calendar.getInstance()
-        var monthIndex = listOf("meta_month", "s1_month", "s2_month", "s3_month", "s4_month")
+        var monthIndex = listOf("meta_month", "s1_month", "s2_month", "s3_month", "s4_month", "s5_month", "s6_month")
             .firstNotNullOfOrNull { id -> editable[id]?.let { MprYearly.monthIndexOf(it).takeIf { i -> i >= 0 } } }
         var calendarYear = now.get(Calendar.YEAR)
         // Date field dd/MM/yyyy pins both month and year when present.
-        val dateCandidate = editable["meta_date"].orEmpty().ifBlank { editable["s1_date"].orEmpty() }
+        val dateCandidate = editable["meta_date"].orEmpty().ifBlank { editable["s1_date"].orEmpty() }.ifBlank { editable["s5_date"].orEmpty() }
         if (dateCandidate.isNotBlank()) {
             val parts = dateCandidate.split("/", "-", ".")
             if (parts.size == 3) {

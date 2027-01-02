@@ -653,6 +653,8 @@ object GeminiPhotoReader {
                         MprSheet.SEX_SORTED -> "s2_month"
                         MprSheet.CONVENTIONAL -> "s3_month"
                         MprSheet.VACCINATION -> "s4_month"
+                        MprSheet.AMOUNT_DEPOSIT -> "s5_month"
+                        MprSheet.ATTENDANCE -> "s6_month"
                     }
                     finalCells.putIfAbsent(monthId, monthNorm)
                 }
@@ -661,6 +663,8 @@ object GeminiPhotoReader {
                     "Sex Sorted" -> "s2_month"
                     "Conventional" -> "s3_month"
                     "Vaccination" -> "s4_month"
+                    "Fee Deposit" -> "s5_month"
+                    "Attendance" -> "s6_month"
                     else -> "s1_month"
                 }
                 finalCells.putIfAbsent(monthId, monthNorm)
@@ -668,7 +672,11 @@ object GeminiPhotoReader {
         }
         val dateNorm = normalizeDateValue(parsed.date)
         if (dateNorm.isNotEmpty()) {
-            finalCells.putIfAbsent("s1_date", dateNorm)
+            if (sheetsPresent.contains(MprSheet.AMOUNT_DEPOSIT)) {
+                finalCells.putIfAbsent("s5_date", dateNorm)
+            } else {
+                finalCells.putIfAbsent("s1_date", dateNorm)
+            }
         }
         return parsed.copy(extractedCells = finalCells)
     }
@@ -799,7 +807,7 @@ object GeminiPhotoReader {
 
         fun addTotal(keyRaw: String, valueRaw: String) {
             val id = keyRaw.trim()
-            if (!Regex("^s[1-4]_[a-z0-9_]+$").matches(id)) return
+            if (!Regex("^s[1-6]_[a-z0-9_]+$").matches(id)) return
             if (!MprCalculator.isReadOnlyId(id)) return
             val cleaned = valueRaw.trim()
             if (cleaned.isEmpty() || cleaned.equals("null", ignoreCase = true) || cleaned == "-" || cleaned == "—") return
@@ -864,12 +872,16 @@ object GeminiPhotoReader {
         val keys = root.keys()
         while (keys.hasNext()) {
             val k = keys.next()
-            if (k.startsWith("s1_") || k.startsWith("s2_") || k.startsWith("s3_") || k.startsWith("s4_")) {
+            if (k.startsWith("s1_") || k.startsWith("s2_") || k.startsWith("s3_") ||
+                k.startsWith("s4_") || k.startsWith("s5_") || k.startsWith("s6_")
+            ) {
                 if (!root.isNull(k) && !cells.containsKey(k)) add(k, root.optString(k, ""))
             }
         }
 
         val detectedSheet = when {
+            sheet.startsWith("s5", true) || sheet.contains("deposit", true) || sheet.contains("fee", true) || sheet.contains("शुल्क", true) -> "Fee Deposit"
+            sheet.startsWith("s6", true) || sheet.contains("attend", true) || sheet.contains("उपस्थिति", true) -> "Attendance"
             sheet.startsWith("s2", true) || sheet.contains("sex", true) -> "Sex Sorted"
             sheet.startsWith("s3", true) || sheet.contains("conventional", true) -> "Conventional"
             sheet.startsWith("s4", true) || sheet.contains("vacc", true) -> "Vaccination"
@@ -881,6 +893,8 @@ object GeminiPhotoReader {
                     MprSheet.SEX_SORTED -> "Sex Sorted"
                     MprSheet.CONVENTIONAL -> "Conventional"
                     MprSheet.VACCINATION -> "Vaccination"
+                    MprSheet.AMOUNT_DEPOSIT -> "Fee Deposit"
+                    MprSheet.ATTENDANCE -> "Attendance"
                     else -> "Treatment"
                 }
             }
@@ -1051,6 +1065,31 @@ object GeminiPhotoReader {
           s4_st0=Opening Balance 1st Apr/Prev M, s4_st1=Recd Nodal Office,
           s4_st2=Recd Other Inst., s4_st3=Used during month, s4_st4=Issued to Other Inst.
           [SKIP s4_st5=Auto Net Balance].
+
+        === SHEET 5: AMOUNT DEPOSIT / AI & PARISEVA FEE (prefix s5_) ===
+        Title cue: "कृत्रिम गर्भाधान एवं परिसेवा शुल्क" / "MPR Parameter Name" / "15-Artificial Insemination" / "16-Artificial Insemination" / "40-Artificial Insemination Fee".
+        Meta: s5_office (कार्यालय), s5_kramank (क्रमांक), s5_date (दिनांक dd/MM/yyyy), s5_month (माह).
+        Section 15-Artificial Insemination (Conventional Semen) prefix s5_c_:
+          c1=Gir, c2=Rathi, c3=Tharparkar, c4=Sahiwal, c5=Kankrej, c6=Other(Cattle),
+          c7=Cross-bred (HF 50%), c8=Cross-bred (JR 50%), c9=HF(100%), c10=JR(100%),
+          c12=Murrah, c13=Surti, c14=OTHER(Buffalo). [SKIP s5_c_tot].
+        Section 16-Artificial Insemination (Sex Sorted Semen) prefix s5_s_:
+          c1=Gir, c2=Rathi, c3=Tharparkar, c4=Sahiwal, c5=Kankrej, c6=Other(Cattle),
+          c7=Cross-bred (HF 50%), c8=Cross-bred (JR 50%), c9=HF(100%), c10=JR(100%),
+          c12=Murrah, c13=Surti, c14=OTHER(Buffalo). [SKIP s5_s_tot].
+        Section 40-Artificial Insemination Fee:
+          s5_fee_conv_ai=Conventional AI Fee@Rs50/Straw(RS.), s5_fee_conv_ds=Conv Doorstep Fee@Rs10(RS.),
+          s5_fee_ss_ai=Sex Sorted AI Fee@Rs70/Straw(RS.), s5_fee_ss_ds=Sex Sorted Doorstep Fee@Rs10(RS.),
+          [SKIP s5_fee_total=TOTAL Rs/-].
+
+        === SHEET 6: STAFF ATTENDANCE 16 TO 15 (prefix s6_) ===
+        Title cue: "राजस्थान सरकार" / "उपस्थिति प्रतिवेदन माह" / "कार्मिक का नाम" / "आकस्मिक अवकाश" / cols 16..31 1..15.
+        Meta: s6_office (कार्यालय), s6_month (माह).
+        Up to 8 staff rows (r1..r8):
+          s6_r{r}_name=कार्मिक का नाम (text), s6_r{r}_post=पद (text),
+          Daily marks (cols 16..31 and 1..15): s6_r{r}_d{16..31,1..15} (e.g. "P", "CL", "WO", "GH", "PL", "ML", "CCL"),
+          Casual Leave (आकस्मिक अवकाश): s6_r{r}_cl_m=माह में, s6_r{r}_cl_lm=गत माह तक, [SKIP _cl_tot=कुल, _cl_bal=शेष],
+          Other leaves: s6_r{r}_l_gh=राजकीय आवकाश, s6_r{r}_l_pl=PL, s6_r{r}_l_med=मेडिकल, s6_r{r}_l_ccl=CCL, s6_r{r}_l_wo=साप्ताहिक अवकाश.
     """.trimIndent()
 
     private fun buildPhotoPrompt(pageLabel: String, targetSheet: MprSheet? = null): String {
@@ -1060,10 +1099,12 @@ object GeminiPhotoReader {
                 MprSheet.SEX_SORTED -> "s2 (Sex Sorted Semen)"
                 MprSheet.CONVENTIONAL -> "s3 (Conventional Semen)"
                 MprSheet.VACCINATION -> "s4 (Vaccination)"
+                MprSheet.AMOUNT_DEPOSIT -> "s5 (AI Fee Deposit)"
+                MprSheet.ATTENDANCE -> "s6 (Staff Attendance 16-15)"
             }
             "USER SELECTED TARGET SHEET: $code. Map cropped/headerless rows to $code unless the photo explicitly shows a DIFFERENT titled sheet or multiple sections."
         } else {
-            "AUTO-DETECT MODE: Identify the exact sheet(s) present (s1 Treatment, s2 Sex Sorted, s3 Conventional, s4 Vaccination). If a page or open spread has multiple sections, map EACH section to its own sheet prefix!"
+            "AUTO-DETECT MODE: Identify the exact sheet(s) present (s1 Treatment, s2 Sex Sorted, s3 Conventional, s4 Vaccination, s5 Amount Deposit, s6 Attendance). If a page or open spread has multiple sections, map EACH section to its own sheet prefix!"
         }
         return """
             You are an expert data-entry reader for official Rajasthan Animal Husbandry Department Veterinary MPR (2025-26) forms AND handwritten monthly diary/notebook pages.
@@ -1072,24 +1113,24 @@ object GeminiPhotoReader {
             Convert Devanagari digits (०-९) to English digits (0-9). Evaluate inline sums like "13+6=19" or "10+2=12" to their exact total (19, 12).
             Never hallucinate or guess: if a cell is blank, dashed ("-"), or unreadable, omit it.
             If a handwritten digit is smudged/ambiguous/hard to read, still output your best reading WITH "confidence":"low". Otherwise omit confidence or set "high".
-            Ignore printed header numbers, SNOs, column index numbers (1..32), formula notes, and financial year "2025-26".
+            Ignore printed header numbers, SNOs, column index numbers (1..32 or 16..15), formula notes, and financial year "2025-26".
             REAL-WORLD DIARY & PROFORMA RULES (CRITICAL):
             - Date ranges like "16/10/26 to 15/11/26" or "16/9/26 - 15/10/26" use 2-digit years (26 -> 2026); return end date (dd/MM/yyyy) and end month ("November" / "October").
-            - Official gov form typos: "Pogress" (Progress), "Indegineous" (Indigenous), "Jersy" (Jersey), "Instiutions" (Institutions), "RKVY Genral", "RKVY Gushala", "Jdah sgnr" (Sex Sorted @Rs 70).
-            - Handwritten notebook pages may contain MULTIPLE sections on one page (e.g. AI on top + Treatment below) OR two open pages side-by-side (Left = Vaccination, Right = AI). Map EACH section to its exact sheet prefix (s1_, s2_, s3_, or s4_).
+            - Official gov form typos: "Pogress" (Progress), "Indegineous" (Indigenous), "Jersy" (Jersey), "Instiutions" (Institutions), "RKVY Genral", "RKVY Gushala", "Jdah sgnr" (Sex Sorted @Rs 70), "NO. O AI", "माह में".
+            - Handwritten notebook pages may contain MULTIPLE sections on one page (e.g. AI on top + Treatment below) OR two open pages side-by-side (Left = Vaccination, Right = AI). Map EACH section to its exact sheet prefix (s1_, s2_, s3_, s4_, s5_, or s6_).
             - Under Vaccination, ignore vial counts like "6V" / "10V" — ONLY record animal counts (Cow/Cattle -> HS Cattle c2, Buff -> HS Buff c3, etc.).
             - Owner / Farmer categories: "OBC" or "GEN" or "General" map to OTH (Sheet 1 c17/c21, Sheet 4 c26/c30) or General (Sheet 2/3 ben_0_c2 / ben_1_c2). "(m)" means Male.
             - "Online = 13" / "BP" under an AI section maps to Bharat Pashudhan Uploaded (bp2), and total AI count maps to bp1 and f1_dm.
             - Sheet 1 Section 2 (Camps): r1..r5 are ONLY the camp rows. Do NOT put the bottom grand TOTAL row (Institutions + Camps) into r5 or s1_t2_tot_*.
             - Sheet 4 rows: s4_tot_lm is "Total Upto Last Month" (editable). s4_tot_dm and s4_tot_tm are auto-totals. Grey shaded "Amount deposite" rows are NOT stock rows; Stock starts at "Balance as on 1st April / Previous month" (s4_st0..s4_st4 editable, s4_st5 auto net balance).
             - Put ONLY editable data cells in "entries". NEVER put [SKIP] auto-calculated totals in "entries".
-            - Put EVERY visible printed or handwritten TOTAL cell (auto-calculated totals marked [SKIP], e.g. s1_t1_c7, s1_t1_c12, s1_t1_c14, s1_t1_c18, s1_t1_c22, s1_t1_c23, s2_r0_c11, s2_r0_c14, s2_r0_c15, s2_r0_c17, s2_r11_c15, s4_r1_c23, s4_r1_c32, s4_tot_dm_c23, s4_tot_tm_c23, s4_st5_c2) into the SEPARATE "totals" array so the app can verify your math automatically!
+            - Put EVERY visible printed or handwritten TOTAL cell (auto-calculated totals marked [SKIP], e.g. s1_t1_c7, s1_t1_c12, s1_t1_c14, s1_t1_c18, s1_t1_c22, s1_t1_c23, s2_r0_c11, s2_r0_c14, s2_r0_c15, s2_r0_c17, s2_r11_c15, s4_r1_c23, s4_r1_c32, s4_tot_dm_c23, s4_tot_tm_c23, s4_st5_c2, s5_fee_total, s6_r1_cl_tot) into the SEPARATE "totals" array so the app can verify your math automatically!
 
             ${schemaReference()}
 
             OUTPUT FORMAT: Reply with ONLY valid JSON (no markdown fences, no commentary):
             {"sheets":["s1"],"month":"November","date":"15/11/2026","entries":[{"field":"s1_t1_c0","value":"25"},{"field":"s1_t1_c1","value":"4","confidence":"low"}],"totals":[{"field":"s1_t1_c7","value":"29"}]}
-            Use sheet codes "s1" (Treatment), "s2" (Sex Sorted), "s3" (Conventional), "s4" (Vaccination).
+            Use sheet codes "s1" (Treatment), "s2" (Sex Sorted), "s3" (Conventional), "s4" (Vaccination), "s5" (Amount Deposit Fee), "s6" (Staff Attendance).
         """.trimIndent()
     }
 
@@ -1125,9 +1166,9 @@ object GeminiPhotoReader {
 
     private fun buildTextPrompt(userText: String): String = """
         You are an expert Veterinary MPR (2025-26) assistant for Rajasthan Animal Husbandry Department.
-        Parse the following Hindi / Hinglish / English note or voice transcript into exact MPR cell IDs across ALL 4 proformas.
+        Parse the following Hindi / Hinglish / English note or voice transcript into exact MPR cell IDs across ALL 6 proformas.
         Convert Hindi number words (e.g., पच्चीस -> 25, सौ -> 100) and Devanagari digits (०-९) to English digits.
-        Route each item to the exact matching proforma (s1_, s2_, s3_, s4_). Multi-sheet notes MUST populate all relevant sheets!
+        Route each item to the exact matching proforma (s1_, s2_, s3_, s4_, s5_, s6_). Multi-sheet notes MUST populate all relevant sheets!
         Never invent data not mentioned by the user. NEVER return [SKIP] auto-total cells.
 
         ${schemaReference()}

@@ -157,12 +157,29 @@ object PortalFieldMapper {
             HeuristicRule(listOf("arv post", "rabies post"), "s4_r1_c19"),
             HeuristicRule(listOf("total vacc", "vaccination total", "टीकाकरण कुल"), "s4_tot_dm_c23")
         )
+        val s5 = listOf(
+            HeuristicRule(listOf("kramank", "क्रमांक", "order no"), "s5_kramank"),
+            HeuristicRule(listOf("conv fee", "conventional ai fee", "50/straw"), "s5_fee_conv_ai"),
+            HeuristicRule(listOf("conv doorstep", "conv pariseva"), "s5_fee_conv_ds"),
+            HeuristicRule(listOf("ss fee", "sex sorted ai fee", "70/straw"), "s5_fee_ss_ai"),
+            HeuristicRule(listOf("ss doorstep", "sex sorted doorstep"), "s5_fee_ss_ds"),
+            HeuristicRule(listOf("total fee", "total rs", "कुल शुल्क"), "s5_fee_total")
+        )
+        val s6 = listOf(
+            HeuristicRule(listOf("cl quota", "casual leave limit"), "s6_cl_quota"),
+            HeuristicRule(listOf("staff name", "कार्मिक का नाम", "employee name"), "s6_r1_name"),
+            HeuristicRule(listOf("post", "designation", "पद"), "s6_r1_post"),
+            HeuristicRule(listOf("cl during month", "cl माह में"), "s6_r1_cl_m"),
+            HeuristicRule(listOf("cl balance", "cl शेष"), "s6_r1_cl_bal")
+        )
         return when (targetSheet) {
             MprSheet.TREATMENT -> common + s1
             MprSheet.SEX_SORTED -> common + s2
             MprSheet.CONVENTIONAL -> common + s3
             MprSheet.VACCINATION -> common + s4
-            null -> common + s1 + s4 + s2 + s3
+            MprSheet.AMOUNT_DEPOSIT -> common + s5
+            MprSheet.ATTENDANCE -> common + s6
+            null -> common + s1 + s4 + s2 + s3 + s5 + s6
         }
     }
 

@@ -369,7 +369,7 @@ private fun PortalManagerView(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = p.targetSheet?.let { "Target: ${it.shortTitle}" } ?: "Target: All 4 Proformas",
+                                        text = p.targetSheet?.let { "Target: ${it.shortTitle}" } ?: "Target: All 6 Proformas",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )

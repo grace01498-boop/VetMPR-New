@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,6 +31,7 @@ import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.MedicalServices
+import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Share
@@ -94,6 +96,8 @@ import com.vetmpr.mpr.ui.components.SystemHubDialog
 import com.vetmpr.mpr.ui.sheets.Sheet1TreatmentView
 import com.vetmpr.mpr.ui.sheets.Sheet2And3BreedingView
 import com.vetmpr.mpr.ui.sheets.Sheet4VaccinationView
+import com.vetmpr.mpr.ui.sheets.Sheet5AmountDepositView
+import com.vetmpr.mpr.ui.sheets.Sheet6AttendanceView
 import com.vetmpr.mpr.ui.theme.Grid
 import com.vetmpr.mpr.ui.theme.Radii
 import com.vetmpr.mpr.ui.theme.TabularTotalTextStyle
@@ -312,21 +316,28 @@ fun VetMprHomeScreen(
                         containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.68f)
                     )
                     ExecutiveKpiCard(
-                        label = "AI शुल्क (₹)",
+                        label = "5. शुल्क जमा (₹)",
                         value = state.kpiSummary.totalFeesDepositedRs,
                         icon = Icons.Default.CurrencyRupee,
                         accentColor = MaterialTheme.colorScheme.tertiary,
                         containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f)
                     )
+                    ExecutiveKpiCard(
+                        label = "6. उपस्थिति (स्टाफ़)",
+                        value = state.kpiSummary.staffPresentRows,
+                        icon = Icons.Default.People,
+                        accentColor = MaterialTheme.colorScheme.primary,
+                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.52f)
+                    )
                 }
 
-                // 2b) Live Visual Dashboard Overview (4-Proforma Animated Bar Chart)
+                // 2b) Live Visual Dashboard Overview (6-Proforma Animated Bar Chart)
                 ProformaActivityOverviewCard(
                     kpi = state.kpiSummary,
                     modifier = Modifier.padding(horizontal = Grid.Base)
                 )
 
-                // 3) ONLY ONE Data Entry Option: Photo Capture / Upload (rough notes -> 4 proformas!)
+                // 3) ONLY ONE Data Entry Option: Photo Capture / Upload (rough notes -> 6 proformas!)
                 PhotoScannerCard(
                     photos = state.photos,
                     aiState = state.aiState,
@@ -562,6 +573,19 @@ fun VetMprHomeScreen(
                                 aiFilledKeys = state.aiFilledKeys,
                                 onCellChange = { id, v -> viewModel.updateCell(id, v) }
                             )
+                            MprSheet.AMOUNT_DEPOSIT -> Sheet5AmountDepositView(
+                                computedCells = state.computedCells,
+                                aiFilledKeys = state.aiFilledKeys,
+                                onCellChange = { id, v -> viewModel.updateCell(id, v) },
+                                onSyncFromBreeding = { viewModel.syncAmountDepositFromBreeding() }
+                            )
+                            MprSheet.ATTENDANCE -> Sheet6AttendanceView(
+                                computedCells = state.computedCells,
+                                aiFilledKeys = state.aiFilledKeys,
+                                onCellChange = { id, v -> viewModel.updateCell(id, v) },
+                                onFillAllPresentForRow = { rowIdx -> viewModel.fillAllPresentForRow(rowIdx) },
+                                onCountLeavesFromGrid = { viewModel.countAttendanceLeavesFromGrid() }
+                            )
                         }
                     }
                 }
@@ -628,7 +652,7 @@ fun VetMprHomeScreen(
                             )
                         }
                     }
-                    // Option 2: All 4 sheets (keep Centre details)
+                    // Option 2: All 6 sheets (keep Centre details)
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
@@ -643,7 +667,7 @@ fun VetMprHomeScreen(
                     ) {
                         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
                             Text(
-                                text = "चारों प्रपत्रों का डेटा साफ़ करें",
+                                text = "सभी 6 प्रपत्रों का डेटा साफ़ करें",
                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.error
                             )
@@ -1068,110 +1092,106 @@ private fun ProfessionalBottomNav(
 ) {
     val dark = com.vetmpr.mpr.ui.theme.LocalIsDarkTheme.current
     val tabs = listOf(
-        SheetTab(MprSheet.TREATMENT, "उपचार", Icons.Default.MedicalServices),
-        SheetTab(MprSheet.VACCINATION, "टीकाकरण", Icons.Default.Vaccines),
-        SheetTab(MprSheet.CONVENTIONAL, "कन्वेंशन", Icons.Default.Pets),
-        SheetTab(MprSheet.SEX_SORTED, "सेक्स सॉर्ट", Icons.Default.Biotech)
+        SheetTab(MprSheet.TREATMENT, "1. उपचार", Icons.Default.MedicalServices),
+        SheetTab(MprSheet.VACCINATION, "2. टीकाकरण", Icons.Default.Vaccines),
+        SheetTab(MprSheet.CONVENTIONAL, "3. कन्वेंशन", Icons.Default.Pets),
+        SheetTab(MprSheet.SEX_SORTED, "4. सेक्स सॉर्ट", Icons.Default.Biotech),
+        SheetTab(MprSheet.AMOUNT_DEPOSIT, "5. शुल्क जमा", Icons.Default.CurrencyRupee),
+        SheetTab(MprSheet.ATTENDANCE, "6. उपस्थिति", Icons.Default.People)
     )
     Surface(
         color = MaterialTheme.colorScheme.surface.copy(alpha = if (dark) 0.94f else 0.96f),
         border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
         shadowElevation = 8.dp
     ) {
-        NavigationBar(
-            containerColor = Color.Transparent,
-            tonalElevation = 0.dp
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 6.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             tabs.forEach { tab ->
                 val selected = !isArchiveSelected && tab.sheet == activeSheet
                 val count = filledCounts[tab.sheet] ?: 0
-                NavigationBarItem(
+                BottomNavTabPill(
+                    label = tab.navLabel,
+                    icon = tab.icon,
                     selected = selected,
-                    onClick = { onSelect(tab.sheet) },
-                    modifier = Modifier.testTag("sheet_tab_${tab.sheet.index}"),
-                    icon = {
-                        if (count > 0) {
-                            BadgedBox(
-                                badge = {
-                                    Badge(
-                                        containerColor = if (selected) {
-                                            MaterialTheme.colorScheme.tertiary
-                                        } else {
-                                            MaterialTheme.colorScheme.secondary
-                                        }
-                                    ) {
-                                        Text(if (count > 99) "99+" else count.toString())
-                                    }
-                                }
-                            ) {
-                                Icon(imageVector = tab.icon, contentDescription = tab.navLabel)
-                            }
-                        } else {
-                            Icon(imageVector = tab.icon, contentDescription = tab.navLabel)
-                        }
-                    },
-                    label = {
-                        Text(
-                            text = tab.navLabel,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = MaterialTheme.colorScheme.primary,
-                        selectedTextColor = MaterialTheme.colorScheme.primary,
-                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    badgeCount = count,
+                    badgeColor = if (selected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary,
+                    tag = "sheet_tab_${tab.sheet.index}",
+                    onClick = { onSelect(tab.sheet) }
                 )
             }
-            // 5th Tab: Saved Monthly MPR Archive (Date / Month Lookup!)
-            NavigationBarItem(
+            // 7th Tab: Saved Monthly MPR Archive (Date / Month Lookup!)
+            BottomNavTabPill(
+                label = "7. रिकॉर्ड",
+                icon = Icons.Default.CalendarMonth,
                 selected = isArchiveSelected,
-                onClick = onSelectArchive,
-                modifier = Modifier.testTag("archive_tab"),
-                icon = {
-                    if (archiveCount > 0) {
-                        BadgedBox(
-                            badge = {
-                                Badge(
-                                    containerColor = if (isArchiveSelected) {
-                                        MaterialTheme.colorScheme.tertiary
-                                    } else {
-                                        MaterialTheme.colorScheme.primary
-                                    }
-                                ) {
-                                    Text(if (archiveCount > 99) "99+" else archiveCount.toString())
-                                }
-                            }
-                        ) {
-                            Icon(imageVector = Icons.Default.CalendarMonth, contentDescription = "रिकॉर्ड")
+                badgeCount = archiveCount,
+                badgeColor = if (isArchiveSelected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
+                tag = "archive_tab",
+                onClick = onSelectArchive
+            )
+        }
+    }
+}
+
+@Composable
+private fun BottomNavTabPill(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    badgeCount: Int,
+    badgeColor: Color,
+    tag: String,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+        modifier = Modifier
+            .widthIn(min = 76.dp)
+            .testTag(tag)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            if (badgeCount > 0) {
+                BadgedBox(
+                    badge = {
+                        Badge(containerColor = badgeColor) {
+                            Text(if (badgeCount > 99) "99+" else badgeCount.toString())
                         }
-                    } else {
-                        Icon(imageVector = Icons.Default.CalendarMonth, contentDescription = "रिकॉर्ड")
                     }
-                },
-                label = {
-                    Text(
-                        text = "रिकॉर्ड",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = if (isArchiveSelected) FontWeight.Bold else FontWeight.Medium
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = label,
+                        tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
                     )
-                },
-                colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = MaterialTheme.colorScheme.primary,
-                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                }
+            } else {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
                 )
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                ),
+                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }

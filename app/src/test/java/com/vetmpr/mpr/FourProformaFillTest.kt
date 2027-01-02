@@ -25,7 +25,9 @@ class FourProformaFillTest {
                 MprSheet.TREATMENT,
                 MprSheet.VACCINATION,
                 MprSheet.CONVENTIONAL,
-                MprSheet.SEX_SORTED
+                MprSheet.SEX_SORTED,
+                MprSheet.AMOUNT_DEPOSIT,
+                MprSheet.ATTENDANCE
             ),
             MprSheet.entries.sortedBy { it.index }
         )
@@ -33,6 +35,8 @@ class FourProformaFillTest {
         assertEquals("2. Vaccination", MprSheet.VACCINATION.shortTitle)
         assertEquals("3. Conventional", MprSheet.CONVENTIONAL.shortTitle)
         assertEquals("4. Sex Sorted", MprSheet.SEX_SORTED.shortTitle)
+        assertEquals("5. Amount Deposit", MprSheet.AMOUNT_DEPOSIT.shortTitle)
+        assertEquals("6. Attendance", MprSheet.ATTENDANCE.shortTitle)
     }
 
     @Test

@@ -160,14 +160,29 @@ object MprValidator {
             }
         }
 
+        // --- Sheet 5 (Amount Deposit) ---
+        if (has("s5_fee_total")) {
+            val s5FeeSum = listOf("s5_fee_conv_ai", "s5_fee_conv_ds", "s5_fee_ss_ai", "s5_fee_ss_ds").sumOf { num(it) }
+            mismatch("s5_fee_total", s5FeeSum, num("s5_fee_total"), "Fee Deposit TOTAL Rs/-")
+        }
+
+        // --- Sheet 6 (Staff Attendance) ---
+        for (r in 1..8) {
+            val balId = "s6_r${r}_cl_bal"
+            if (has(balId) && num(balId) < 0) {
+                val staffName = computed["s6_r${r}_name"].orEmpty().ifBlank { "Staff $r" }
+                out.add(MprWarning(balId, "$staffName ka Casual Leave शेष (Balance) negative hai (${computed[balId]}) — CL जांचें"))
+            }
+        }
+
         // Month missing when core numeric data present
         val hasData = computed.entries.any { (k, v) ->
-            !k.endsWith("_month") && k != "s1_date" &&
+            !k.endsWith("_month") && k != "s1_date" && k != "s5_date" &&
                 MprCalculator.normalizeDigits(v.trim()).replace(",", "").toDoubleOrNull() != null &&
                 MprCalculator.parseNumber(v) != 0.0
         }
         if (hasData) {
-            val months = listOf("s1_month", "s2_month", "s3_month", "s4_month")
+            val months = listOf("s1_month", "s2_month", "s3_month", "s4_month", "s5_month", "s6_month")
             if (months.none { has(it) }) {
                 out.add(MprWarning("s1_month", "Month select nahi kiya — Month picker se January–December chunein"))
             }

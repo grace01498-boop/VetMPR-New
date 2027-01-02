@@ -75,6 +75,8 @@ object OfflineTableParser {
                 MprSheet.SEX_SORTED -> parseBreedingTable(rows, "s2", 11, cells, ocrTotals, lowConf, notes)
                 MprSheet.CONVENTIONAL -> parseBreedingTable(rows, "s3", 9, cells, ocrTotals, lowConf, notes)
                 MprSheet.VACCINATION -> parseSheet4Table(rows, cells, ocrTotals, lowConf, notes)
+                MprSheet.AMOUNT_DEPOSIT -> parseAmountDepositTable(rows, cells, ocrTotals, notes)
+                MprSheet.ATTENDANCE -> parseAttendanceTable(rows, cells, notes)
             }
             if (!parsedGrid) {
                 notes.add("Header band partial — diary/section fallback applied")
@@ -96,12 +98,18 @@ object OfflineTableParser {
                     MprSheet.SEX_SORTED -> "s2_month"
                     MprSheet.CONVENTIONAL -> "s3_month"
                     MprSheet.VACCINATION -> "s4_month"
+                    MprSheet.AMOUNT_DEPOSIT -> "s5_month"
+                    MprSheet.ATTENDANCE -> "s6_month"
                 }
                 cells.putIfAbsent(mId, foundMonth)
             }
         }
         if (!foundDate.isNullOrBlank() && (MprSheet.TREATMENT in presentSheets || cells.isNotEmpty())) {
-            cells.putIfAbsent("s1_date", foundDate)
+            if (MprSheet.AMOUNT_DEPOSIT in presentSheets && MprSheet.TREATMENT !in presentSheets) {
+                cells.putIfAbsent("s5_date", foundDate)
+            } else {
+                cells.putIfAbsent("s1_date", foundDate)
+            }
         }
 
         // Clean pass: drop any invalid or read-only keys from editable cells
@@ -196,6 +204,17 @@ object OfflineTableParser {
     }
 
     internal fun detectSheetFromText(low: String): MprSheet? {
+        if (low.contains("उपस्थिति") || low.contains("आकस्मिक अवकाश") || low.contains("चाइल्ड केयर") ||
+            low.contains("साप्ताहिक अवकाश") || low.contains("कार्मिक का नाम") ||
+            (low.contains("attendance") && (low.contains("staff") || low.contains("16") || low.contains("15")))
+        ) return MprSheet.ATTENDANCE
+
+        if (low.contains("mpr parameter name") || low.contains("artificial insemination fee") ||
+            low.contains("परिसेवा शुल्क") || low.contains("कृत्रिम गर्भाधान एवं") ||
+            (low.contains("15-artificial insemination") && low.contains("16-artificial insemination")) ||
+            low.contains("doorstep fee")
+        ) return MprSheet.AMOUNT_DEPOSIT
+
         if (low.contains("sex sorted") || low.contains("sexsorted") || low.contains("sex-sorted") ||
             low.contains("jdah") || low.contains("सेक्स सॉर्ट") || low.contains("सॉर्टेड")
         ) return MprSheet.SEX_SORTED
@@ -240,10 +259,12 @@ object OfflineTableParser {
             "suspected outbreak", "cattle heads", "vaccination done",
             "treatment during", "camps in gaushala", "combat infertility",
             "balance as on 1st april", "rkvy", "ascad", "bhed nishkarman",
-            "sheep pox", "jdah"
+            "sheep pox", "jdah", "mpr parameter name", "artificial insemination fee",
+            "doorstep fee", "परिसेवा शुल्क", "उपस्थिति प्रतिवेदन", "आकस्मिक अवकाश",
+            "कार्मिक का नाम", "चाइल्ड केयर"
         )
         val hits = proformaCues.count { low.contains(it) }
-        if (hits >= 2 || (hits >= 1 && rows.size >= 8)) return true
+        if (hits >= 2 || (hits >= 1 && rows.size >= 5)) return true
         // Cropped proforma header row check (even if only 3-7 rows are visible in photo!)
         val hasTreatHdr = rows.any { r ->
             listOf("cattle", "buffalo", "sheep", "goat", "equine", "camel").count { r.lower.contains(it) } >= 3
@@ -1295,7 +1316,8 @@ object OfflineTableParser {
                 "sc" -> if (isMale) "s3_ben_0_c1" else "s3_ben_1_c1"
                 else -> if (isMale) "s3_ben_0_c2" else "s3_ben_1_c2"
             }
-        }
+            MprSheet.AMOUNT_DEPOSIT, MprSheet.ATTENDANCE -> null
+        } ?: return
         cells[id] = value
     }
 
@@ -1329,6 +1351,124 @@ object OfflineTableParser {
         "arv" -> "s4_r1_c18"
         "csf" -> "s4_r1_c21"
         else -> "s4_r1_c22"
+    }
+
+    private fun parseAmountDepositTable(
+        rows: List<TableRow>,
+        cells: MutableMap<String, String>,
+        ocrTotals: MutableMap<String, String>,
+        notes: MutableList<String>
+    ): Boolean {
+        var inSexSorted = false
+        var inFeeSection = false
+        var count = 0
+        for (row in rows) {
+            val l = row.lower
+            if (l.contains("16-artificial") || l.contains("16 - artificial") || l.contains("sex sorted semen")) {
+                inSexSorted = true
+            } else if (l.contains("15-artificial") || l.contains("15 - artificial") || l.contains("conventional semen")) {
+                inSexSorted = false
+            }
+            if (l.contains("40-artificial") || l.contains("40 - artificial") || l.contains("insemination fee")) {
+                inFeeSection = true
+            }
+
+            // Rightmost numeric token on the row corresponds to NO. O AI / Rs
+            val numTok = row.tokens.sortedBy { it.centerX }.lastOrNull { cleanTableNumber(it.text) != null }
+                ?.let { cleanTableNumber(it.text) }
+
+            if (l.contains("total rs") || (inFeeSection && l.startsWith("total"))) {
+                if (numTok != null) ocrTotals["s5_fee_total"] = numTok
+                continue
+            }
+            if (numTok == null) continue
+
+            when {
+                inFeeSection || l.contains("fee@") || l.contains("doorstep fee") || l.contains("rs50") || l.contains("rs70") -> {
+                    when {
+                        l.contains("70") || (inSexSorted && l.contains("sorted")) -> {
+                            cells["s5_fee_ss_ai"] = numTok; count++
+                        }
+                        l.contains("50") || l.contains("conventional ai fee") -> {
+                            cells["s5_fee_conv_ai"] = numTok; count++
+                        }
+                        l.contains("doorstep") && inSexSorted -> {
+                            cells["s5_fee_ss_ds"] = numTok; count++
+                        }
+                        l.contains("doorstep") -> {
+                            if (!cells.containsKey("s5_fee_conv_ds")) {
+                                cells["s5_fee_conv_ds"] = numTok
+                            } else {
+                                cells["s5_fee_ss_ds"] = numTok
+                            }
+                            count++
+                        }
+                    }
+                }
+                else -> {
+                    val col = when {
+                        l.contains("other") && l.contains("buff") -> "c14"
+                        l.contains("other") && l.contains("cattle") -> "c6"
+                        l.contains("hf") && l.contains("100") -> "c9"
+                        (l.contains("jr") || l.contains("jersey") || l.contains("jersy")) && l.contains("100") -> "c10"
+                        l.contains("hf") && (l.contains("50") || l.contains("cross")) -> "c7"
+                        (l.contains("jr") || l.contains("jersey") || l.contains("jersy")) && (l.contains("50") || l.contains("cross")) -> "c8"
+                        else -> detectBreedCol(l)
+                    }
+                    if (col != null) {
+                        val sec = if (inSexSorted) "s" else "c"
+                        cells["s5_${sec}_$col"] = numTok
+                        count++
+                    }
+                }
+            }
+        }
+        if (count > 0) notes.add("Amount Deposit matched $count entries")
+        return count > 0
+    }
+
+    private fun parseAttendanceTable(
+        rows: List<TableRow>,
+        cells: MutableMap<String, String>,
+        notes: MutableList<String>
+    ): Boolean {
+        val dayNums = (16..31).toList() + (1..15).toList()
+        var dayColMap: List<Pair<Int, Int>>? = null // Pair(dayNumber, centerX)
+        var staffIdx = 1
+        var count = 0
+        for (row in rows) {
+            val l = row.lower
+            // Detect 16 17 18 ... 31 1 2 ... 15 header row
+            val numsInRow = row.tokens.mapNotNull { t ->
+                val v = t.text.trim().toIntOrNull()
+                if (v != null && v in 1..31) v to t.centerX else null
+            }
+            if (numsInRow.size >= 15 && numsInRow.any { it.first == 16 } && numsInRow.any { it.first == 15 }) {
+                dayColMap = numsInRow
+                continue
+            }
+            if (l.contains("कार्मिक") || l.contains("अवकाश") || l.contains("उपस्थिति") || l.contains("राजस्थान")) continue
+
+            if (dayColMap != null && staffIdx <= 8 && row.tokens.size >= 4) {
+                val sorted = row.tokens.sortedBy { it.centerX }
+                val firstDayX = dayColMap.minOf { it.second }
+                val leftWords = sorted.filter { it.centerX < firstDayX - 15 }.map { it.text }
+                if (leftWords.isNotEmpty() && !leftWords.joinToString("").all { it.isDigit() }) {
+                    cells["s6_r${staffIdx}_name"] = leftWords.first()
+                    if (leftWords.size > 1) cells["s6_r${staffIdx}_post"] = leftWords.drop(1).joinToString(" ")
+                    dayColMap.forEach { (dNum, cx) ->
+                        val tok = sorted.minByOrNull { abs(it.centerX - cx) }
+                        if (tok != null && abs(tok.centerX - cx) < 28 && tok.text.length <= 4) {
+                            cells["s6_r${staffIdx}_d$dNum"] = tok.text.uppercase()
+                            count++
+                        }
+                    }
+                    staffIdx++
+                }
+            }
+        }
+        if (count > 0) notes.add("Attendance matched $count day marks across ${staffIdx - 1} staff")
+        return count > 0 || staffIdx > 1
     }
 
     private fun detectBreedCol(l: String): String? = when {

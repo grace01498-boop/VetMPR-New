@@ -47,7 +47,10 @@ object MprYearly {
     fun isSummableCell(id: String): Boolean {
         if (id.endsWith("_month") || id.endsWith("_date") || id.endsWith("_lbl") ||
             id.endsWith("_office") || id.endsWith("_district") || id == "s4_dist" ||
-            id.endsWith("_type")
+            id.endsWith("_type") || id == "s5_kramank" || id == "s6_cl_quota"
+        ) return false
+        if (id.startsWith("s6_") && (id.endsWith("_name") || id.endsWith("_post") ||
+                id.endsWith("_cl_lm") || Regex("^s6_r[1-8]_d\\d+$").matches(id))
         ) return false
         if (id.startsWith("s4_t_")) return false                 // vaccine targets
         if (id.endsWith("_tgt")) return false                    // camp annual target
@@ -129,9 +132,16 @@ object MprYearly {
         out["s2_month"] = yearlyLabel
         out["s3_month"] = yearlyLabel
         out["s4_month"] = yearlyLabel
+        out["s5_month"] = yearlyLabel
+        out["s6_month"] = yearlyLabel
         latest.cells["s1_date"]?.let { out["s1_date"] = it }
-        for (id in listOf("s1_t1_lbl", "s2_office", "s2_district", "s3_office", "s3_district", "s4_dist")) {
+        latest.cells["s5_date"]?.let { out["s5_date"] = it }
+        for (id in listOf("s1_t1_lbl", "s2_office", "s2_district", "s3_office", "s3_district", "s4_dist", "s5_office", "s6_office")) {
             latest.cells[id]?.let { out[id] = it }
+        }
+        for (r in 1..8) {
+            latest.cells["s6_r${r}_name"]?.let { out["s6_r${r}_name"] = it }
+            latest.cells["s6_r${r}_post"]?.let { out["s6_r${r}_post"] = it }
         }
         if (!out.containsKey("s4_dist")) out["s4_dist"] = "Sri Ganganagar"
         return out
