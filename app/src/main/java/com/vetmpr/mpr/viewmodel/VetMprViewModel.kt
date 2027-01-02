@@ -22,6 +22,7 @@ import com.vetmpr.mpr.model.AiExtractionState
 import com.vetmpr.mpr.model.CapturedRegisterPhoto
 import com.vetmpr.mpr.model.MprFieldLabels
 import com.vetmpr.mpr.model.MprKpiSummary
+import com.vetmpr.mpr.model.MprSchemaSpec
 import com.vetmpr.mpr.model.MprSheet
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow

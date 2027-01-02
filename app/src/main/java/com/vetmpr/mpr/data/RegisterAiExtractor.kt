@@ -361,11 +361,16 @@ class RegisterAiExtractor {
                     MprSheet.SEX_SORTED -> "s2_month"
                     MprSheet.CONVENTIONAL -> "s3_month"
                     MprSheet.VACCINATION -> "s4_month"
+                    MprSheet.AMOUNT_DEPOSIT -> "s5_month"
+                    MprSheet.ATTENDANCE -> "s6_month"
                 }
                 cells.putIfAbsent(mId, m)
             }
         }
-        foundDate?.let { if (cells.keys.any { it.startsWith("s1_") }) cells.putIfAbsent("s1_date", it) }
+        foundDate?.let {
+            if (cells.keys.any { it.startsWith("s1_") }) cells.putIfAbsent("s1_date", it)
+            if (cells.keys.any { it.startsWith("s5_") }) cells.putIfAbsent("s5_date", it)
+        }
 
         val label = formatDetectedSheets(cells.keys.mapNotNull { MprFieldLabels.sheetFor(it) }.toSet(), cells, targetSheet)
         return RegisterExtractionOutput(label, cells, rawText)

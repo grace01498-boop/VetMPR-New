@@ -643,9 +643,9 @@ object GeminiPhotoReader {
 
     private fun finalizeParsed(parsed: GeminiParsed): GeminiParsed {
         val finalCells = LinkedHashMap(parsed.extractedCells)
+        val sheetsPresent = finalCells.keys.mapNotNull { MprFieldLabels.sheetFor(it) }.toSet()
         val monthNorm = normalizeMonthName(parsed.month)
         if (monthNorm.isNotEmpty()) {
-            val sheetsPresent = finalCells.keys.mapNotNull { MprFieldLabels.sheetFor(it) }.toSet()
             if (sheetsPresent.isNotEmpty()) {
                 sheetsPresent.forEach { sheet ->
                     val monthId = when (sheet) {
@@ -672,7 +672,7 @@ object GeminiPhotoReader {
         }
         val dateNorm = normalizeDateValue(parsed.date)
         if (dateNorm.isNotEmpty()) {
-            if (sheetsPresent.contains(MprSheet.AMOUNT_DEPOSIT)) {
+            if (sheetsPresent.contains(MprSheet.AMOUNT_DEPOSIT) || parsed.detectedSheet == "Fee Deposit") {
                 finalCells.putIfAbsent("s5_date", dateNorm)
             } else {
                 finalCells.putIfAbsent("s1_date", dateNorm)
