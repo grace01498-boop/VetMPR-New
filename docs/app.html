@@ -1,0 +1,1213 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='15' fill='%23f5f6fa'/><path d='M1 22 C11 24 14 7 31 9 L31 15 C18 13 15 30 1 28 Z' fill='%237c3aff'/></svg>" />
+  <title>VetMPR v5.0 — Mobile App (Welcome Entry + 4 Proformas)</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      background-color: #08090c;
+      color: #f3f4f6;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Devanagari", Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      margin: 0;
+      padding: 0;
+    }
+
+    /* Mobile App Container */
+    .phone-stage-wrap {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 10px 10px 14px;
+      gap: 8px;
+    }
+    .phone-shell {
+      position: relative;
+      width: 100%;
+      max-width: 440px;
+      height: min(820px, calc(100vh - 54px));
+      min-height: 540px;
+      display: flex;
+      flex-direction: column;
+      background-color: #0f1115;
+      background-image: radial-gradient(520px 240px at 50% -40px, rgba(124, 58, 255, 0.20), transparent 72%);
+      background-repeat: no-repeat;
+      border: 1px solid #282d3d;
+      border-radius: 28px;
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(124, 58, 255, 0.08);
+      overflow: hidden;
+      transition: max-width 0.25s ease, border-radius 0.25s ease;
+    }
+    .phone-shell.wide-mode {
+      max-width: 1080px;
+      border-radius: 16px;
+    }
+    .app-scroll-viewport {
+      flex: 1;
+      overflow-y: auto;
+      overflow-x: hidden;
+      scrollbar-width: thin;
+      scrollbar-color: #343a4d #11141a;
+    }
+    .app-scroll-viewport::-webkit-scrollbar { width: 5px; }
+    .app-scroll-viewport::-webkit-scrollbar-track { background: #11141a; }
+    .app-scroll-viewport::-webkit-scrollbar-thumb { background: #343a4d; border-radius: 99px; }
+    .tabs-strip { scrollbar-width: none; -ms-overflow-style: none; }
+    .tabs-strip::-webkit-scrollbar { display: none; }
+    .overflow-x-auto::-webkit-scrollbar { height: 6px; }
+    .overflow-x-auto::-webkit-scrollbar-track { background: #12151c; border-radius: 99px; }
+    .overflow-x-auto::-webkit-scrollbar-thumb { background: #343a4d; border-radius: 99px; }
+
+    @media (max-width: 500px) {
+      .phone-stage-wrap { padding: 0; justify-content: flex-start; }
+      .desktop-toolbar { display: none !important; }
+      .phone-shell {
+        max-width: 100%;
+        height: 100dvh;
+        min-height: 100vh;
+        border: none;
+        border-radius: 0;
+        box-shadow: none;
+      }
+    }
+
+    /* Android Mobile Status Bar inside frame */
+    .android-statusbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 18px 4px;
+      font-size: 11px;
+      font-weight: 600;
+      color: #cbd5e1;
+      background: rgba(15, 17, 21, 0.72);
+      flex-shrink: 0;
+      user-select: none;
+    }
+
+    /* Welcome Intro Choreography (Inside Fixed Mobile Screen!) */
+    .welcome-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 40;
+      background: #0f1115;
+      overflow: hidden;
+      transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.45s ease;
+    }
+    .welcome-overlay.hidden-intro {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+    .welcome-waves {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 100%;
+      height: 54%;
+      opacity: 0;
+      transition: opacity 0.65s ease;
+      pointer-events: none;
+    }
+    .welcome-overlay.stage-2 .welcome-waves { opacity: 1; }
+    .welcome-lockup {
+      position: absolute;
+      left: 50%;
+      top: 44%;
+      transform: translate(-50%, -50%) scale(1.22);
+      display: flex;
+      align-items: center;
+      gap: 0;
+      transition: all 0.72s cubic-bezier(0.22, 1, 0.36, 1);
+      z-index: 3;
+    }
+    .welcome-overlay.stage-1 .welcome-lockup { gap: 11px; }
+    .welcome-overlay.stage-2 .welcome-lockup {
+      left: 22px;
+      top: 36px;
+      gap: 10px;
+      transform: translate(0, 0) scale(0.92);
+    }
+    .welcome-wordmark {
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      color: #ffffff;
+      max-width: 0;
+      overflow: hidden;
+      white-space: nowrap;
+      opacity: 0;
+      transform: translateX(14px);
+      transition: all 0.44s cubic-bezier(0.22, 1, 0.36, 1);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .welcome-overlay.stage-1 .welcome-wordmark,
+    .welcome-overlay.stage-2 .welcome-wordmark {
+      max-width: 240px;
+      opacity: 1;
+      transform: translateX(0);
+    }
+    .welcome-copy {
+      position: absolute;
+      left: 22px;
+      right: 22px;
+      top: 112px;
+      z-index: 3;
+      opacity: 0;
+      transform: translateX(-28px);
+      transition: all 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.12s;
+    }
+    .welcome-overlay.stage-2 .welcome-copy {
+      opacity: 1;
+      transform: translateX(0);
+    }
+    .welcome-sheet {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: #1a1d24;
+      border-top: 1px solid #2e3342;
+      border-radius: 26px 26px 0 0;
+      padding: 20px 20px 24px;
+      z-index: 4;
+      box-shadow: 0 -16px 40px rgba(0, 0, 0, 0.55);
+      transform: translateY(100%);
+      transition: transform 0.62s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .welcome-overlay.stage-2 .welcome-sheet { transform: translateY(0); }
+
+    /* V5.0 Mobile App Tokens & Components */
+    .t-sm { font-size: 12px; line-height: 16px; }
+    .t-md { font-size: 13.5px; line-height: 20px; }
+    .t-lg { font-size: 15px; line-height: 22px; }
+    .t-xl { font-size: 20px; line-height: 26px; letter-spacing: -0.025em; }
+
+    .brand-header {
+      background: linear-gradient(135deg, #211545 0%, #372074 52%, #181b24 100%);
+      color: #f3f4f6;
+      border-bottom: 1px solid rgba(167, 139, 250, 0.25);
+      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
+    }
+    .surface-card {
+      background: #1a1d24;
+      border: 1px solid #2b3040;
+      border-radius: 14px;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
+    }
+    .kpi-card {
+      background: #1a1d24;
+      border: 1px solid #2b3040;
+      border-radius: 14px;
+      overflow: hidden;
+      display: flex;
+      align-items: stretch;
+    }
+    .kpi-strip { width: 4px; flex-shrink: 0; }
+    .btn-primary {
+      background: #7c3aff;
+      color: #ffffff;
+      border: 1px solid #8b5cf6;
+      border-radius: 10px;
+      font-weight: 600;
+    }
+    .btn-primary:hover { background: #6d28d9; }
+    .btn-teal {
+      background: #7c3aff;
+      color: #ffffff;
+      border: 1px solid #8b5cf6;
+      border-radius: 10px;
+    }
+    .btn-glass {
+      background: rgba(255, 255, 255, 0.12);
+      color: #f3f4f6;
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      border-radius: 10px;
+    }
+    .btn-glass:hover { background: rgba(255, 255, 255, 0.18); }
+    .btn-secondary {
+      background: #13161d;
+      color: #e5e7eb;
+      border: 1px solid #2e3342;
+      border-radius: 9px;
+    }
+    .btn-secondary:hover { background: #212531; }
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.10);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      border-radius: 10px;
+    }
+    .btn-warn {
+      background: rgba(245, 183, 76, 0.14);
+      color: #fde68a;
+      border: 1px solid rgba(245, 183, 76, 0.40);
+      border-radius: 10px;
+    }
+    .badge-success {
+      background: #14281f;
+      color: #a7f3d0;
+      border: 1px solid #1f4d3a;
+      border-left: 3px solid #22c55e;
+      border-radius: 10px;
+    }
+    .badge-soft {
+      background: rgba(124, 58, 255, 0.16);
+      color: #d8b4fe;
+      border: 1px solid rgba(167, 139, 250, 0.35);
+      border-radius: 8px;
+    }
+    .bar-track {
+      height: 7px;
+      border-radius: 999px;
+      background: #262a36;
+      overflow: hidden;
+      flex: 1;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* Official Ledger Tables inside Mobile Swipe Container */
+    .mpr-table { border-collapse: collapse; width: max-content; min-width: 100%; font-size: 12px; }
+    .mpr-table th, .mpr-table td {
+      border: 1px solid #2b3040;
+      padding: 5px 6px;
+      text-align: center;
+      vertical-align: middle;
+      white-space: nowrap;
+    }
+    .mpr-table th {
+      background: #202430;
+      color: #e5e7eb;
+      font-weight: 600;
+      font-size: 11.5px;
+      position: sticky;
+      top: 0;
+      z-index: 2;
+    }
+    .mpr-table .row-lbl {
+      text-align: left;
+      font-weight: 500;
+      position: sticky;
+      left: 0;
+      background: #1a1d24;
+      color: #f3f4f6;
+      z-index: 1;
+      min-width: 155px;
+      max-width: 185px;
+      white-space: normal;
+    }
+    .mpr-table .cell-in {
+      width: 56px;
+      padding: 5px 4px;
+      text-align: center;
+      border: 1px solid #353b4e;
+      border-radius: 6px;
+      background: #0f1115;
+      color: #f3f4f6;
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+      outline: none;
+    }
+    .mpr-table .cell-in:focus {
+      border-color: #7c3aff;
+      box-shadow: 0 0 0 2px rgba(124, 58, 255, 0.28);
+    }
+    .mpr-table .cell-in.ai-filled {
+      background: rgba(124, 58, 255, 0.16);
+      border: 1px solid #8b5cf6;
+      color: #ede9fe;
+      font-weight: 600;
+    }
+    .mpr-table .cell-auto {
+      background: #202436;
+      color: #c4b5fd;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      min-width: 52px;
+    }
+    .mpr-table .total-row td {
+      background: #252238;
+      color: #ede9fe;
+      font-weight: 600;
+    }
+
+    @media print {
+      .no-print, .desktop-toolbar, .android-statusbar, .welcome-overlay { display: none !important; }
+      body { background: #fff !important; color: #000 !important; }
+      .phone-stage-wrap { padding: 0 !important; display: block !important; }
+      .phone-shell { max-width: 100% !important; height: auto !important; overflow: visible !important; border: none !important; box-shadow: none !important; border-radius: 0 !important; background: #fff !important; color: #000 !important; }
+      .app-scroll-viewport { overflow: visible !important; height: auto !important; }
+      .page-panel { display: block !important; page-break-after: always; border: 1px solid #ccc !important; background: #fff !important; color: #000 !important; }
+      #page_archive { display: none !important; }
+      .overflow-x-auto { overflow: visible !important; }
+      .mpr-table { width: 100% !important; font-size: 9px !important; }
+      .mpr-table th, .mpr-table td { color: #000 !important; background: #fff !important; border-color: #999 !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="phone-stage-wrap">
+    <!-- Subtle Desktop-Only Preview Mode Switcher (hidden on mobile screens & print) -->
+    <div class="desktop-toolbar no-print w-full max-w-[440px] flex items-center justify-between text-xs text-slate-400 px-1" id="desktopToolbar">
+      <span class="font-medium">VetMPR v5.0 Mobile Preview</span>
+      <div class="flex items-center gap-1.5">
+        <button onclick="replayIntro()" class="px-2.5 py-1 rounded-lg bg-[#1a1d24] border border-[#2b3040] text-slate-200 hover:border-purple-500 cursor-pointer">Replay Welcome</button>
+        <button id="viewModeBtn" onclick="toggleWidthMode()" class="px-2.5 py-1 rounded-lg bg-[#1a1d24] border border-[#2b3040] text-slate-200 hover:border-purple-500 cursor-pointer">Wide View</button>
+      </div>
+    </div>
+
+    <!-- ==================== MOBILE APP SCREEN ==================== -->
+    <div id="phoneShell" class="phone-shell">
+
+      <!-- 3-STAGE SMOOTH LAUNCH WELCOME OVERLAY -->
+      <div id="welcomeOverlay" class="welcome-overlay">
+        <svg class="welcome-waves" viewBox="0 0 440 380" preserveAspectRatio="none" width="100%" height="380">
+          <defs>
+            <linearGradient id="mw1" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#1f1642"/><stop offset="100%" stop-color="#3e248c"/></linearGradient>
+            <linearGradient id="mw2" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#7c3aff" stop-opacity="0.56"/><stop offset="100%" stop-color="#6366f1" stop-opacity="0.40"/></linearGradient>
+          </defs>
+          <path d="M0,0 L440,0 L440,225 C300,295 140,165 0,260 Z" fill="url(#mw1)"/>
+          <path d="M0,175 C135,115 280,275 440,190 L440,268 C275,335 130,205 0,275 Z" fill="url(#mw2)"/>
+          <path d="M0,245 C155,175 305,305 440,235" fill="none" stroke="#a78bfa" stroke-opacity="0.55" stroke-width="2.2"/>
+        </svg>
+
+        <div class="welcome-lockup">
+          <svg width="46" height="46" viewBox="0 0 32 32" style="flex-shrink:0;">
+            <defs>
+              <clipPath id="circleLogoClip"><circle cx="16" cy="16" r="15"/></clipPath>
+            </defs>
+            <circle cx="16" cy="16" r="15" fill="#f5f6fa"/>
+            <g clip-path="url(#circleLogoClip)">
+              <path d="M-2 22 C11 24 14 7 34 9 L34 15 C18 13 15 30 -2 28 Z" fill="#7c3aff"/>
+            </g>
+            <path d="M10 11 L16 21 L22 11" fill="none" stroke="#1a1d24" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <div class="welcome-wordmark">
+            <span>VetMPR</span>
+            <span style="font-size:12px;padding:2px 8px;border-radius:6px;background:rgba(124,58,255,0.28);border:1px solid rgba(167,139,250,0.5);color:#ede9fe;">2025-26</span>
+          </div>
+        </div>
+
+        <div class="welcome-copy">
+          <div style="font-size:28px;font-weight:800;letter-spacing:-0.03em;color:#ffffff;line-height:1.15;">Welcome Back</div>
+          <div style="font-size:13px;color:#d6daf0;margin-top:6px;">Pick up right where you left off · राजस्थान पशुपालन MPR</div>
+        </div>
+
+        <div class="welcome-sheet space-y-3.5">
+          <div class="flex items-center justify-between text-xs font-semibold text-slate-100">
+            <span>वर्कस्पेस तैयार है (VetMPR v5.0)</span>
+            <span class="text-emerald-400">● Server AI Ready</span>
+          </div>
+          <div class="grid grid-cols-3 gap-2 text-center text-xs text-slate-200">
+            <div class="rounded-xl py-2.5 px-1.5 border border-[#32384a] bg-[#232734] font-medium">4 प्रपत्र + टोटल</div>
+            <div class="rounded-xl py-2.5 px-1.5 border border-[#32384a] bg-[#232734] font-medium">Photo AI रीडर</div>
+            <div class="rounded-xl py-2.5 px-1.5 border border-[#32384a] bg-[#232734] font-medium">मासिक रिकॉर्ड</div>
+          </div>
+          <button id="enterWorkspaceBtn" onclick="enterWorkspace()" class="w-full py-3 rounded-xl text-sm font-bold text-white cursor-pointer flex items-center justify-center gap-2 shadow-lg" style="background:linear-gradient(90deg,#6d28d9,#7c3aff);">
+            <span>Enter VetMPR Workspace</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+          </button>
+          <div class="w-full h-1 rounded-full bg-[#262b38] overflow-hidden">
+            <div id="introAutoBar" class="h-full bg-[#7c3aff] transition-all duration-1000" style="width:0%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Simulated Mobile Status Strip -->
+      <div class="android-statusbar no-print">
+        <span>9:41</span>
+        <span class="text-[11px] tracking-tight text-slate-400">VetMPR · Rajasthan AH</span>
+        <span class="flex items-center gap-1.5">
+          <span>5G</span>
+          <span class="inline-block w-4 h-2.5 rounded-sm border border-slate-400 p-[1px]"><span class="block w-full h-full bg-emerald-400 rounded-[1px]"></span></span>
+        </span>
+      </div>
+
+      <div class="app-scroll-viewport">
+      <!-- ==================== V5.0 EXACT MOBILE APP UI ==================== -->
+      <!-- 1. V5.0 Mobile BrandTopBar Header -->
+      <header class="no-print brand-header px-3.5 py-3 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <svg width="36" height="36" viewBox="0 0 32 32" style="flex-shrink:0;">
+              <defs><clipPath id="hdrLogoClip"><circle cx="16" cy="16" r="15"/></clipPath></defs>
+              <circle cx="16" cy="16" r="15" fill="#f5f6fa"/>
+              <g clip-path="url(#hdrLogoClip)">
+                <path d="M-2 22 C11 24 14 7 34 9 L34 15 C18 13 15 30 -2 28 Z" fill="#7c3aff"/>
+              </g>
+              <path d="M10 11 L16 21 L22 11" fill="none" stroke="#1a1d24" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <h1 class="text-lg font-extrabold tracking-tight text-white">Vet MPR</h1>
+                <span class="px-2 py-0.5 text-[11px] font-bold rounded-full" style="background:rgba(255,255,255,0.20);border:1px solid rgba(255,255,255,0.32);">v5.0</span>
+                <span class="px-1.5 py-0.5 text-[11px] font-semibold rounded-full flex items-center gap-1" style="background:rgba(16,185,129,0.22);border:1px solid rgba(110,231,183,0.45);color:#d1fae5;">
+                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block"></span> Server AI
+                </span>
+              </div>
+              <p class="text-[11px] text-slate-300 truncate">Rajasthan Animal Husbandry · Black • Charcoal • Purple</p>
+            </div>
+          </div>
+          <button onclick="replayIntro()" title="Replay Welcome Entry" class="btn-glass px-2.5 py-1.5 text-[11px] font-semibold shrink-0 cursor-pointer">
+            Entry
+          </button>
+        </div>
+
+        <!-- Compact Mobile Action Row -->
+        <div class="grid grid-cols-3 gap-1.5 text-xs">
+          <button onclick="fillAllFourSamples()" class="btn-primary py-2 px-2 text-xs font-bold cursor-pointer truncate">
+            ऑटो-भरें (4)
+          </button>
+          <button onclick="window.print()" class="btn-glass py-2 px-2 text-xs font-semibold cursor-pointer flex items-center justify-center gap-1">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+            <span>प्रिंट / PDF</span>
+          </button>
+          <div class="flex gap-1">
+            <button id="undoBtn" onclick="undoLast()" class="hidden flex-1 btn-warn py-2 px-1.5 text-[11px] font-bold cursor-pointer">Undo</button>
+            <button onclick="clearAll()" class="flex-1 btn-danger py-2 px-1.5 text-xs font-bold cursor-pointer">साफ़ करें</button>
+          </div>
+        </div>
+      </header>
+
+      <!-- Main Mobile Scroll Body -->
+      <main class="p-3 space-y-3">
+
+        <!-- 2. Centre Profile Card -->
+        <section class="no-print surface-card p-3 grid grid-cols-2 gap-2 text-xs">
+          <label class="flex flex-col gap-1 col-span-2"><span class="text-slate-400 font-semibold">केंद्र / संस्था (Centre)</span>
+            <input id="meta_center" oninput="syncMeta()" value="PVH Sri Ganganagar" class="btn-secondary px-2.5 py-1.5" placeholder="PVH / Sub Center" />
+          </label>
+          <label class="flex flex-col gap-1"><span class="text-slate-400 font-semibold">ज़िला (District)</span>
+            <input id="meta_district" oninput="syncMeta()" value="Sri Ganganagar" class="btn-secondary px-2.5 py-1.5" />
+          </label>
+          <label class="flex flex-col gap-1"><span class="text-slate-400 font-semibold">ब्लॉक / तहसील</span>
+            <input id="meta_block" oninput="syncMeta()" value="Sadar" class="btn-secondary px-2.5 py-1.5" placeholder="Block" />
+          </label>
+          <label class="flex flex-col gap-1"><span class="text-slate-400 font-semibold">माह (Month)</span>
+            <select id="meta_month" onchange="syncMeta()" class="btn-secondary px-2.5 py-1.5">
+              <option>January</option><option>February</option><option>March</option><option>April</option>
+              <option>May</option><option>June</option><option>July</option><option>August</option>
+              <option>September</option><option>October</option><option>November</option><option selected>December</option>
+            </select>
+          </label>
+          <label class="flex flex-col gap-1"><span class="text-slate-400 font-semibold">दिनांक (Date)</span>
+            <input id="meta_date" type="date" oninput="syncMeta()" value="2026-12-31" class="btn-secondary px-2.5 py-1.5" />
+          </label>
+        </section>
+
+        <!-- 3. Mobile 2-Column V5.0 KPI Cards -->
+        <section class="no-print grid grid-cols-2 gap-2 text-xs">
+          <div class="kpi-card">
+            <div class="kpi-strip" style="background:#7c3aff;"></div>
+            <div class="p-2.5 flex items-center gap-2 min-w-0">
+              <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0" style="background:#281c47;">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#a78bfa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+              </div>
+              <div><div class="text-slate-400 font-medium">1. उपचार</div><div id="kpi_treat" class="text-base font-extrabold tabular-nums">0</div></div>
+            </div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-strip" style="background:#34d399;"></div>
+            <div class="p-2.5 flex items-center gap-2 min-w-0">
+              <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0" style="background:#142e24;">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+              </div>
+              <div><div class="text-slate-400 font-medium">2. टीकाकरण</div><div id="kpi_vacc" class="text-base font-extrabold tabular-nums">0</div></div>
+            </div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-strip" style="background:#6366f1;"></div>
+            <div class="p-2.5 flex items-center gap-2 min-w-0">
+              <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0" style="background:#1e2238;">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#818cf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8"/></svg>
+              </div>
+              <div><div class="text-slate-400 font-medium">3. कन्वेंशन AI</div><div id="kpi_conv" class="text-base font-extrabold tabular-nums">0</div></div>
+            </div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-strip" style="background:#c084fc;"></div>
+            <div class="p-2.5 flex items-center gap-2 min-w-0">
+              <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0" style="background:#2e1e45;">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#c084fc" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+              </div>
+              <div><div class="text-slate-400 font-medium">4. सेक्स सॉर्ट AI</div><div id="kpi_ss" class="text-base font-extrabold tabular-nums">0</div></div>
+            </div>
+          </div>
+          <div class="kpi-card col-span-2">
+            <div class="kpi-strip" style="background:#f5b74c;"></div>
+            <div class="p-2.5 flex items-center justify-between w-full">
+              <div class="flex items-center gap-2.5">
+                <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 font-extrabold text-sm" style="background:#382a14;color:#fde68a;">₹</div>
+                <div class="text-slate-300 font-semibold">कुल AI शुल्क (Deposited Fee)</div>
+              </div>
+              <div id="kpi_fee" class="text-lg font-extrabold tabular-nums text-amber-300">₹0</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 4. Mobile V5.0 Progress Overview Bars -->
+        <section class="no-print surface-card p-3 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-sm font-bold text-slate-100">मासिक प्रगति सारांश (4 प्रपत्र)</h2>
+            <span id="chart_total_pill" class="badge-soft px-2.5 py-0.5 text-xs font-bold">कुल: 0</span>
+          </div>
+          <div class="space-y-2 pt-0.5">
+            <div class="flex items-center gap-2">
+              <span class="t-sm font-semibold w-24 shrink-0 text-slate-300">1. उपचार</span>
+              <div class="bar-track"><div id="bar_treat" class="bar-fill" style="width:0%;background:linear-gradient(90deg,#7c3aff,#a78bfa);"></div></div>
+              <span id="bval_treat" class="t-sm font-bold tabular-nums w-10 text-right">0</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="t-sm font-semibold w-24 shrink-0 text-slate-300">2. टीकाकरण</span>
+              <div class="bar-track"><div id="bar_vacc" class="bar-fill" style="width:0%;background:linear-gradient(90deg,#10b981,#34d399);"></div></div>
+              <span id="bval_vacc" class="t-sm font-bold tabular-nums w-10 text-right">0</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="t-sm font-semibold w-24 shrink-0 text-slate-300">3. कन्वेंशन</span>
+              <div class="bar-track"><div id="bar_conv" class="bar-fill" style="width:0%;background:linear-gradient(90deg,#4f46e5,#818cf8);"></div></div>
+              <span id="bval_conv" class="t-sm font-bold tabular-nums w-10 text-right">0</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="t-sm font-semibold w-24 shrink-0 text-slate-300">4. सेक्स सॉर्ट</span>
+              <div class="bar-track"><div id="bar_ss" class="bar-fill" style="width:0%;background:linear-gradient(90deg,#9333ea,#c084fc);"></div></div>
+              <span id="bval_ss" class="t-sm font-bold tabular-nums w-10 text-right">0</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Status Banner -->
+        <div id="statusBanner" class="no-print badge-success px-3 py-2 text-xs font-medium">
+          पर्पल बॉर्डर = AI से भरा • इंडिगो = ऑटो टोटल • हर माह का डेटा <strong>5. रिकॉर्ड</strong> में सेव होता है
+        </div>
+
+        <!-- 5. Mobile Horizontal Swipe Tabs -->
+        <nav class="no-print tabs-strip flex gap-1.5 overflow-x-auto pb-1 whitespace-nowrap">
+          <button id="tab_treat" onclick="switchPage('treat')" class="tab-btn btn-primary px-3 py-2 text-xs font-bold shrink-0 cursor-pointer">
+            1. उपचार <span id="cnt_treat" class="ml-1 px-1.5 py-0.5 rounded-full bg-black/25 text-[11px]">0</span>
+          </button>
+          <button id="tab_vacc" onclick="switchPage('vacc')" class="tab-btn btn-secondary px-3 py-2 text-xs font-bold shrink-0 cursor-pointer">
+            2. टीकाकरण <span id="cnt_vacc" class="ml-1 px-1.5 py-0.5 rounded-full bg-white/10 text-[11px]">0</span>
+          </button>
+          <button id="tab_conv" onclick="switchPage('conv')" class="tab-btn btn-secondary px-3 py-2 text-xs font-bold shrink-0 cursor-pointer">
+            3. कन्वेंशन <span id="cnt_conv" class="ml-1 px-1.5 py-0.5 rounded-full bg-white/10 text-[11px]">0</span>
+          </button>
+          <button id="tab_ss" onclick="switchPage('ss')" class="tab-btn btn-secondary px-3 py-2 text-xs font-bold shrink-0 cursor-pointer">
+            4. सेक्स सॉर्ट <span id="cnt_ss" class="ml-1 px-1.5 py-0.5 rounded-full bg-white/10 text-[11px]">0</span>
+          </button>
+          <button id="tab_archive" onclick="switchPage('archive')" class="tab-btn btn-secondary px-3 py-2 text-xs font-bold shrink-0 cursor-pointer">
+            5. रिकॉर्ड <span id="cnt_archive" class="ml-1 px-1.5 py-0.5 rounded-full badge-soft text-[11px]">0</span>
+          </button>
+        </nav>
+
+        <!-- PAGE 1: TREATMENT -->
+        <section id="page_treat" class="page-panel surface-card p-3 space-y-3">
+          <div class="flex flex-col gap-2 border-b border-[#2b3040] pb-2.5">
+            <div>
+              <h2 class="text-sm font-bold text-white">प्रपत्र 1: HEALTH ACTIVITIES — TREATMENT (2025-26)</h2>
+              <p class="text-[11px] text-slate-400 meta-line mt-0.5"></p>
+            </div>
+            <div class="no-print flex flex-wrap gap-1.5">
+              <label class="cursor-pointer btn-teal px-2.5 py-1.5 text-xs font-semibold flex items-center gap-1.5">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                <span>फोटो डालें (उपचार)</span>
+                <input type="file" accept="image/*" class="hidden" onchange="simulatePhotoUpload('treat', this)" />
+              </label>
+              <button onclick="fillSample('treat')" class="btn-secondary px-2.5 py-1.5 text-xs font-semibold cursor-pointer">Demo Fill</button>
+              <button onclick="clearPage('s1_')" class="btn-danger px-2.5 py-1.5 text-xs font-semibold cursor-pointer">साफ़ करें</button>
+            </div>
+          </div>
+          <div id="treat_content" class="space-y-3"></div>
+        </section>
+
+        <!-- PAGE 2: VACCINATION -->
+        <section id="page_vacc" class="page-panel hidden surface-card p-3 space-y-3">
+          <div class="flex flex-col gap-2 border-b border-[#2b3040] pb-2.5">
+            <div>
+              <h2 class="text-sm font-bold text-white">प्रपत्र 2: HEALTH ACTIVITIES — VACCINATION (2025-26)</h2>
+              <p class="text-[11px] text-slate-400 meta-line mt-0.5"></p>
+            </div>
+            <div class="no-print flex flex-wrap gap-1.5">
+              <label class="cursor-pointer btn-teal px-2.5 py-1.5 text-xs font-semibold flex items-center gap-1.5">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                <span>फोटो डालें (टीकाकरण)</span>
+                <input type="file" accept="image/*" class="hidden" onchange="simulatePhotoUpload('vacc', this)" />
+              </label>
+              <button onclick="fillSample('vacc')" class="btn-secondary px-2.5 py-1.5 text-xs font-semibold cursor-pointer">Demo Fill</button>
+              <button onclick="clearPage('s4_')" class="btn-danger px-2.5 py-1.5 text-xs font-semibold cursor-pointer">साफ़ करें</button>
+            </div>
+          </div>
+          <div id="vacc_content" class="space-y-3"></div>
+        </section>
+
+        <!-- PAGE 3: CONVENTIONAL -->
+        <section id="page_conv" class="page-panel hidden surface-card p-3 space-y-3">
+          <div class="flex flex-col gap-2 border-b border-[#2b3040] pb-2.5">
+            <div>
+              <h2 class="text-sm font-bold text-white">प्रपत्र 3: Breeding — Conventional Semen (2025-26)</h2>
+              <p class="text-[11px] text-slate-400 meta-line mt-0.5"></p>
+            </div>
+            <div class="no-print flex flex-wrap gap-1.5">
+              <label class="cursor-pointer btn-teal px-2.5 py-1.5 text-xs font-semibold flex items-center gap-1.5">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                <span>फोटो डालें (कन्वेंशनल)</span>
+                <input type="file" accept="image/*" class="hidden" onchange="simulatePhotoUpload('conv', this)" />
+              </label>
+              <button onclick="fillSample('conv')" class="btn-secondary px-2.5 py-1.5 text-xs font-semibold cursor-pointer">Demo Fill</button>
+              <button onclick="clearPage('s3_')" class="btn-danger px-2.5 py-1.5 text-xs font-semibold cursor-pointer">साफ़ करें</button>
+            </div>
+          </div>
+          <div id="conv_content" class="space-y-3"></div>
+        </section>
+
+        <!-- PAGE 4: SEX SORTED -->
+        <section id="page_ss" class="page-panel hidden surface-card p-3 space-y-3">
+          <div class="flex flex-col gap-2 border-b border-[#2b3040] pb-2.5">
+            <div>
+              <h2 class="text-sm font-bold text-white">प्रपत्र 4: Breeding — Sex Sorted Semen (2025-26)</h2>
+              <p class="text-[11px] text-slate-400 meta-line mt-0.5"></p>
+            </div>
+            <div class="no-print flex flex-wrap gap-1.5">
+              <label class="cursor-pointer btn-teal px-2.5 py-1.5 text-xs font-semibold flex items-center gap-1.5">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                <span>फोटो डालें (सेक्स सॉर्टेड)</span>
+                <input type="file" accept="image/*" class="hidden" onchange="simulatePhotoUpload('ss', this)" />
+              </label>
+              <button onclick="fillSample('ss')" class="btn-secondary px-2.5 py-1.5 text-xs font-semibold cursor-pointer">Demo Fill</button>
+              <button onclick="clearPage('s2_')" class="btn-danger px-2.5 py-1.5 text-xs font-semibold cursor-pointer">साफ़ करें</button>
+            </div>
+          </div>
+          <div id="ss_content" class="space-y-3"></div>
+        </section>
+
+        <!-- PAGE 5: SAVED MONTHLY ARCHIVE -->
+        <section id="page_archive" class="page-panel hidden space-y-3">
+          <div class="surface-card p-3 space-y-3">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <h2 class="text-sm font-bold text-white">मासिक रिकॉर्ड (Saved MPR History)</h2>
+                <p class="text-[11px] text-slate-400 mt-0.5">तारीख या माह चुनें (जैसे <strong>16/06/2026 + June</strong>, या <strong>February</strong>)</p>
+              </div>
+              <button onclick="saveCurrentMonth()" class="btn-primary px-2.5 py-1.5 text-xs font-bold shrink-0 cursor-pointer">
+                माह सेव करें
+              </button>
+            </div>
+            <div class="grid grid-cols-2 gap-2 text-xs">
+              <label class="flex flex-col gap-1"><span class="text-slate-400 font-semibold">माह (Month)</span>
+                <select id="arch_month" onchange="renderArchive()" class="btn-secondary px-2 py-1.5">
+                  <option value="">सभी माह</option>
+                  <option>January</option><option>February</option><option>March</option><option>April</option>
+                  <option>May</option><option>June</option><option>July</option><option>August</option>
+                  <option>September</option><option>October</option><option>November</option><option>December</option>
+                </select>
+              </label>
+              <label class="flex flex-col gap-1"><span class="text-slate-400 font-semibold">तारीख चुनें</span>
+                <input id="arch_date" type="date" oninput="onArchiveDatePick()" class="btn-secondary px-2 py-1.5" />
+              </label>
+              <label class="flex flex-col gap-1"><span class="text-slate-400 font-semibold">वित्तीय वर्ष (FY)</span>
+                <select id="arch_fy" onchange="renderArchive()" class="btn-secondary px-2 py-1.5">
+                  <option value="">सभी वर्ष</option>
+                  <option>2026-27</option><option>2025-26</option>
+                </select>
+              </label>
+              <div class="flex items-end">
+                <button onclick="clearArchiveFilters()" class="btn-secondary w-full px-2 py-1.5 font-semibold cursor-pointer">फ़िल्टर हटाएं</button>
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-1.5 text-xs">
+              <button onclick="quickLookup('June','2026-06-16')" class="badge-soft px-2.5 py-1 font-semibold cursor-pointer">16 जून 2026 (June)</button>
+              <button onclick="quickLookup('February','')" class="badge-soft px-2.5 py-1 font-semibold cursor-pointer">फरवरी (February)</button>
+              <button onclick="clearArchiveFilters()" class="btn-secondary px-2.5 py-1 font-semibold cursor-pointer">सभी</button>
+            </div>
+          </div>
+          <div id="archiveList" class="space-y-2.5"></div>
+        </section>
+
+      </main>
+      </div>
+    </div>
+  </div>
+
+<script>
+// === WELCOME LAUNCH CHOREOGRAPHY ===
+let wt1, wt2, autoBarTimer;
+function runWelcomeSequence() {
+  clearTimeout(wt1); clearTimeout(wt2); clearTimeout(autoBarTimer);
+  const ov = document.getElementById('welcomeOverlay');
+  const bar = document.getElementById('introAutoBar');
+  ov.classList.remove('hidden-intro', 'stage-1', 'stage-2');
+  if (bar) { bar.style.transition = 'none'; bar.style.width = '0%'; }
+  wt1 = setTimeout(() => ov.classList.add('stage-1'), 420);
+  wt2 = setTimeout(() => {
+    ov.classList.add('stage-2');
+    if (bar) {
+      void bar.offsetWidth;
+      bar.style.transition = 'width 1.4s ease';
+      bar.style.width = '100%';
+    }
+  }, 1050);
+}
+function enterWorkspace() {
+  document.getElementById('welcomeOverlay').classList.add('hidden-intro');
+}
+function replayIntro() {
+  runWelcomeSequence();
+}
+function toggleWidthMode() {
+  const shell = document.getElementById('phoneShell');
+  const btn = document.getElementById('viewModeBtn');
+  const tb = document.getElementById('desktopToolbar');
+  const wide = shell.classList.toggle('wide-mode');
+  if (btn) btn.textContent = wide ? 'Mobile View' : 'Wide View';
+  if (tb) tb.style.maxWidth = wide ? '1080px' : '440px';
+}
+
+// === V5.0 OFFICIAL MPR ENGINE (EXACT 4 PROFORMAS + ARCHIVE) ===
+const STORAGE_KEY = 'vetmpr_v50_mobile_archive';
+const state = {};
+const aiFilled = new Set();
+let undoStack = null;
+
+const TREAT_COLS = ['Cattle','Buffalo','Sheep','Goat','Equine','Camels','Other','Total A1','Dosing A2','Dosing B1','Dusting A3','Dusting B2','Total M','Last M B3','Upto M','M-SC','M-ST','M-OTH','M-Tot','F-SC','F-ST','F-OTH','F-Tot','Grand M+F'];
+const TREAT_AUTO = new Set([7,12,14,18,22,23]);
+const S1_CAMPS = [['s1_t2_r1','1. Camps in Gaushala'],['s1_t2_r2','2. Camps by VHF/VH'],['s1_t2_r3','3. Camps by Sub center'],['s1_t2_r4','4. Camps by DMU'],['s1_t2_r5','5. Other camps']];
+const OUTBREAK_COLS = ['Cattle','Buffalo','Sheep','Goat','Equine','Camel','Other','Total','Upto LM','Upto TM','M-SC','M-ST','M-OTH','M-Tot','F-SC','F-ST','F-OTH','F-Tot','Grand M+F'];
+const OUTBREAK_AUTO = new Set([7,9,13,17,18]);
+const VACC_COLS = [
+  [2,'HS Cat'],[3,'HS Buf'],[4,'BQ Cat'],[5,'BQ Buf'],[6,'FMD Cat'],[7,'FMD Buf'],[8,'FMD S&G'],[9,'FMD Pig'],
+  [10,'Bruc Cat'],[11,'Bruc Buf'],[12,'LSD Cat'],[13,'ET Shp'],[14,'ET Got'],[15,'Sheep Pox'],[16,'PPR Shp'],[17,'PPR Got'],
+  [18,'ARV Pre'],[19,'ARV Post'],[20,'ARV Oth'],[21,'CSF Pig'],[22,'Others'],[23,'Total'],
+  [24,'M-SC'],[25,'M-ST'],[26,'M-OTH'],[27,'M-Tot'],[28,'F-SC'],[29,'F-ST'],[30,'F-OTH'],[31,'F-Tot'],[32,'Grand']
+];
+const VACC_AUTO = new Set([23,27,31,32]);
+const VACC_ROWS = [
+  ['s4_r1','A.(ii) All Other Institutions'],
+  ['s4_c1','B. 1.1 Combat Infertility (SCP)'],['s4_c2','1.2 Combat Infertility (TSP)'],
+  ['s4_c3','1.3 C.Infertility (RKVY Genral)'],['s4_c4','1.4 C.Infertility (RKVY Gushala)'],
+  ['s4_c5','2. GAUSHALA'],['s4_c6','3.1 Bhed Nishkarman'],['s4_c7','3.2 Kharif Abhiyan'],
+  ['s4_c8','4. ASCAD'],['s4_c9','5.1 District Mobile'],['s4_c10','5.2 Tehsil Mobile'],
+  ['s4_c11','6. RLDB/Gopalan Sponsored'],['s4_c12','7. SURRA'],['s4_c13','8. TADA / MADA'],
+  ['s4_c14','9. Other Deptt. Camp'],['s4_c15','10. Mass one day camp'],['s4_out','C. In OUTBREAKS']
+];
+const VACC_STOCK = [
+  ['s4_st0','Balance as on 1st April / Prev M'],['s4_st1','A. Received from Nodal Office'],
+  ['s4_st2','B. Received from Other Inst.'],['s4_st3','Vaccination during the month'],
+  ['s4_st4','Issued to Other Institute'],['s4_st5','Net Balance (Auto)']
+];
+const BREED_COLS = [
+  [1,'Gir'],[2,'Rathi'],[3,'Thar-parkar'],[4,'Sahiwal'],[5,'Kankrej'],[6,'Others'],
+  [7,'HF Cross'],[8,'Jersy Cross'],[9,'HF 100%'],[10,'JR 100%'],[11,'Total Cow'],
+  [12,'Murrah'],[13,'Surti'],[14,'Total Buff'],[15,'Grand (M)'],[16,'Upto LM'],[17,'Upto M']
+];
+const BREED_AUTO = new Set([11,14,15,17]);
+const S3_ROWS = [
+  [0,'1. AI Done by Dept (Institutes)'],[1,'2. PD Follow up — Total'],[2,'2. PD Found +ve'],
+  [3,'3. Calf Born — Male'],[4,'3. Calf Born — Female'],[5,'3. Calf Born — Total (Auto)'],
+  [6,'4. FS Balance as on 1st April'],[7,'4. FS Straw Received (month)'],[8,'4. FS Straws Used (month)'],[9,'4. Net Balance (Auto)']
+];
+const S2_ROWS = [
+  [0,'1.(A) AI Done by Dept (Institutes)'],[1,'2. PD Follow up — Total'],[2,'2. PD Found +ve'],
+  [3,'3. Calf Born — Male'],[4,'3. Calf Born — Female'],[5,'3. Calf Born — Total (Auto)'],
+  [6,'4. FS Balance as on 1st April'],[7,'4. FS Recd from Distt HQ'],[8,'4. FS Recd from Other Inst.'],
+  [9,'4. FS Used for AI (month)'],[10,'4. FS Issued to Other Inst.'],[11,'4. Net Balance (Auto)']
+];
+const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+
+const SEED_ARCHIVE = [
+  {
+    id: '2026-27|June', fy: '2026-27', month: 'June', date: '2026-06-16', center: 'PVH Sri Ganganagar', block: 'Sadar', district: 'Sri Ganganagar',
+    cells: {
+      s1_t1_c0:38, s1_t1_c1:21, s1_t1_c3:11, s1_t1_c8:14, s1_t1_c10:9, s1_t1_c13:220, s1_t1_c15:12, s1_t1_c17:28,
+      s4_r1_c2:310, s4_r1_c3:120, s4_r1_c6:190, s4_c5_c2:55,
+      s3_r0_c1:22, s3_r0_c2:15, s3_r0_c12:18, s3_f1_dm:55, s3_f3_dm:14,
+      s2_r0_c1:12, s2_r0_c12:9, s2_f1_dm:21, s2_f3_dm:6
+    }
+  },
+  {
+    id: '2025-26|February', fy: '2025-26', month: 'February', date: '2026-02-15', center: 'PVH Sri Ganganagar', block: 'Sadar', district: 'Sri Ganganagar',
+    cells: {
+      s1_t1_c0:31, s1_t1_c1:17, s1_t1_c2:8, s1_t1_c8:12, s1_t1_c13:410,
+      s4_r1_c2:185, s4_r1_c3:95, s4_r1_c12:40, s4_r1_c15:18,
+      s3_r0_c1:17, s3_r0_c7:10, s3_r0_c12:14, s3_f1_dm:41, s3_f3_dm:12,
+      s2_r0_c1:9, s2_r0_c7:6, s2_r0_c12:7, s2_f1_dm:22, s2_f3_dm:8
+    }
+  }
+];
+
+function loadArchive() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length) return parsed;
+    }
+  } catch(_){}
+  return [...SEED_ARCHIVE];
+}
+function persistArchive(list) {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(list)); } catch(_){}
+}
+let archive = loadArchive();
+
+const num = (src, id) => { const v = parseFloat(src[id]); return Number.isFinite(v) ? v : 0; };
+function fyOf(dateStr, monthName) {
+  const yr = dateStr ? parseInt(dateStr.split('-')[0], 10) : 2026;
+  const mo = MONTHS.indexOf(monthName);
+  const start = mo >= 3 ? yr : yr - 1;
+  return `${start}-${String((start + 1) % 100).padStart(2, '0')}`;
+}
+
+function cellHtml(id, isAuto=false, isText=false) {
+  if (isAuto) return `<td class="cell-auto" data-auto="${id}"></td>`;
+  const ai = aiFilled.has(id) ? 'ai-filled' : '';
+  return `<td><input class="cell-in ${ai}" data-id="${id}" type="${isText ? 'text' : 'number'}" step="any" value="${state[id] || ''}" oninput="onCell('${id}', this.value)" /></td>`;
+}
+
+function renderTreat() {
+  let h = `<h3 class="text-xs font-bold text-slate-200">1. Animals Treated in Veterinary Institutions (24 Official Cols)</h3><div class="overflow-x-auto"><table class="mpr-table"><thead><tr><th class="row-lbl">Institution</th>${TREAT_COLS.map(c=>`<th>${c}</th>`).join('')}</tr></thead><tbody><tr><td class="row-lbl">All Departmental Institutions</td>${TREAT_COLS.map((_,i)=>cellHtml(`s1_t1_c${i}`, TREAT_AUTO.has(i))).join('')}</tr></tbody></table></div>`;
+  h += `<h3 class="text-xs font-bold text-slate-200">2. Treatment in All Camps (1–5 + TOTAL)</h3><div class="overflow-x-auto"><table class="mpr-table"><thead><tr><th class="row-lbl">Camp Category</th><th>Target</th><th>Camps M</th><th>Upto</th>${TREAT_COLS.map(c=>`<th>${c}</th>`).join('')}</tr></thead><tbody>`;
+  S1_CAMPS.forEach(([p,l]) => {
+    h += `<tr><td class="row-lbl">${l}</td>${cellHtml(p+'_tgt')}${cellHtml(p+'_cdm')}${cellHtml(p+'_cum')}${TREAT_COLS.map((_,i)=>cellHtml(`${p}_c${i}`, TREAT_AUTO.has(i))).join('')}</tr>`;
+  });
+  h += `<tr class="total-row"><td class="row-lbl">TOTAL</td>${cellHtml('s1_t2_tot_tgt',true)}${cellHtml('s1_t2_tot_cdm',true)}${cellHtml('s1_t2_tot_cum',true)}${TREAT_COLS.map((_,i)=>cellHtml(`s1_t2_tot_c${i}`,true)).join('')}</tr></tbody></table></div>`;
+  h += `<h3 class="text-xs font-bold text-slate-200">3. Suspected Outbreaks (1–4 + TOTAL)</h3><div class="overflow-x-auto"><table class="mpr-table"><thead><tr><th class="row-lbl">Disease Type</th><th>Mort.</th><th>Morb.</th>${OUTBREAK_COLS.map(c=>`<th>${c}</th>`).join('')}</tr></thead><tbody>`;
+  for (let r=1;r<=4;r++) h += `<tr><td class="row-lbl"><input class="cell-in w-full text-left" data-id="s1_t3_r${r}_type" value="${state['s1_t3_r'+r+'_type']||''}" placeholder="HS/FMD..." oninput="onCell('s1_t3_r${r}_type',this.value)"/></td>${cellHtml(`s1_t3_r${r}_mort`)}${cellHtml(`s1_t3_r${r}_morb`)}${OUTBREAK_COLS.map((_,i)=>cellHtml(`s1_t3_r${r}_c${i}`, OUTBREAK_AUTO.has(i))).join('')}</tr>`;
+  h += `<tr class="total-row"><td class="row-lbl">TOTAL</td>${cellHtml('s1_t3_tot_mort',true)}${cellHtml('s1_t3_tot_morb',true)}${OUTBREAK_COLS.map((_,i)=>cellHtml(`s1_t3_tot_c${i}`,true)).join('')}</tr></tbody></table></div>`;
+  h += `<h3 class="text-xs font-bold text-slate-200">4. Cattle Heads &amp; Registration Fees</h3><div class="overflow-x-auto"><table class="mpr-table"><thead><tr><th class="row-lbl">Period</th><th>Inst. Chg</th><th>Inst. NoChg</th><th>Camp Chg</th><th>Camp NoChg</th><th>Vacc Chg</th><th>Vacc NoChg</th><th>Total Chg</th><th>Total NoChg</th></tr></thead><tbody>`;
+  [['s1_t4_r1','1. DURING THE MONTH',false],['s1_t4_r2','2. UPTO LAST MONTH',false],['s1_t4_r3','3. UPTO THIS MONTH',true]].forEach(([p,l,isT])=>{
+    h += `<tr class="${isT?'total-row':''}"><td class="row-lbl">${l}</td>${[1,2,3,4,5,6,7,8].map(c=>cellHtml(`${p}_c${c}`, isT||c>=7)).join('')}</tr>`;
+  });
+  document.getElementById('treat_content').innerHTML = h + `</tbody></table></div>`;
+}
+
+function renderVacc() {
+  let h = `<h3 class="text-xs font-bold text-slate-200">6. Vaccination Done &amp; Farmers Benefitted (32 Official Cols)</h3><div class="overflow-x-auto"><table class="mpr-table"><thead><tr><th class="row-lbl">1. Vaccination Done</th>${VACC_COLS.map(([n,t])=>`<th>${n}<br>${t}</th>`).join('')}</tr></thead><tbody>`;
+  VACC_ROWS.forEach(([p,l])=>{ h += `<tr><td class="row-lbl">${l}</td>${VACC_COLS.map(([n])=>cellHtml(`${p}_c${n}`, VACC_AUTO.has(n))).join('')}</tr>`; });
+  h += `<tr class="total-row"><td class="row-lbl">Total Vaccination During Month</td>${VACC_COLS.map(([n])=>cellHtml(`s4_tot_dm_c${n}`,true)).join('')}</tr>`;
+  h += `<tr><td class="row-lbl">Total Vaccination Upto Last Month</td>${VACC_COLS.map(([n])=>cellHtml(`s4_tot_lm_c${n}`, VACC_AUTO.has(n))).join('')}</tr>`;
+  h += `<tr class="total-row"><td class="row-lbl">Total Vaccination Upto This Month</td>${VACC_COLS.map(([n])=>cellHtml(`s4_tot_tm_c${n}`,true)).join('')}</tr></tbody></table></div>`;
+  const sc = VACC_COLS.filter(([n])=>n<=23);
+  h += `<h3 class="text-xs font-bold text-slate-200">Vaccine Stock &amp; Net Balance (Cols 2–23)</h3><div class="overflow-x-auto"><table class="mpr-table"><thead><tr><th class="row-lbl">Stock Line</th>${sc.map(([n,t])=>`<th>${n}<br>${t}</th>`).join('')}</tr></thead><tbody>`;
+  VACC_STOCK.forEach(([p,l],idx)=>{ h += `<tr class="${idx===5?'total-row':''}"><td class="row-lbl">${l}</td>${sc.map(([n])=>cellHtml(`${p}_c${n}`, idx===5)).join('')}</tr>`; });
+  document.getElementById('vacc_content').innerHTML = h + `</tbody></table></div>`;
+}
+
+function renderBreeding(isSS) {
+  const p = isSS ? 's2' : 's3';
+  const rows = isSS ? S2_ROWS : S3_ROWS;
+  const autoRows = isSS ? new Set([5,11]) : new Set([5,9]);
+  const feeTitle = isSS ? 'Jdah sgnr (@₹70)' : 'NODAL OFFICE (@₹50)';
+  let h = `<h3 class="text-xs font-bold text-slate-200">1–4. AI Progress, PD Follow up, Calf Born &amp; Frozen Semen (17 Cols)</h3><div class="overflow-x-auto"><table class="mpr-table"><thead><tr><th class="row-lbl">Particulars</th><th>AI Target</th>${BREED_COLS.map(([,t])=>`<th>${t}</th>`).join('')}</tr></thead><tbody>`;
+  rows.forEach(([r,lbl])=>{
+    const isA = autoRows.has(r);
+    h += `<tr class="${isA?'total-row':''}"><td class="row-lbl">${lbl}</td>${r===0?cellHtml(`${p}_r0_c0`):'<td class="opacity-50">—</td>'}${BREED_COLS.map(([c])=>cellHtml(`${p}_r${r}_c${c}`, isA||BREED_AUTO.has(c))).join('')}</tr>`;
+  });
+  h += `</tbody></table></div><div class="space-y-3">`;
+  h += `<div class="overflow-x-auto"><h3 class="text-xs font-bold text-slate-200 mb-1">5. AI Fee Details (${feeTitle})</h3><table class="mpr-table"><thead><tr><th class="row-lbl">Head</th><th>During M</th><th>Upto M</th></tr></thead><tbody>
+    <tr><td class="row-lbl">${feeTitle} — No. of AI</td>${cellHtml(`${p}_f1_dm`)}${cellHtml(`${p}_f1_um`)}</tr>
+    <tr class="total-row"><td class="row-lbl">Amount Deposited (Auto ₹)</td>${cellHtml(`${p}_f2_dm`,true)}${cellHtml(`${p}_f2_um`,true)}</tr>
+    <tr><td class="row-lbl">Pariseva Doorstep AI — No.</td>${cellHtml(`${p}_f3_dm`)}${cellHtml(`${p}_f3_um`)}</tr>
+    <tr class="total-row"><td class="row-lbl">Doorstep Amount @₹10 (Auto ₹)</td>${cellHtml(`${p}_f4_dm`,true)}${cellHtml(`${p}_f4_um`,true)}</tr>
+  </tbody></table></div>`;
+  h += `<div class="overflow-x-auto"><h3 class="text-xs font-bold text-slate-200 mb-1">${isSS?'6':'8'}. Entry On Bharat Pashudhan</h3><table class="mpr-table"><thead><tr><th>DM AI</th><th>DM Uploaded</th><th>UM AI</th><th>UM Uploaded</th></tr></thead><tbody><tr>${cellHtml(`${p}_bp1`)}${cellHtml(`${p}_bp2`)}${cellHtml(`${p}_bp3`)}${cellHtml(`${p}_bp4`)}</tr></tbody></table>`;
+  if (!isSS) h += `<h3 class="text-xs font-bold text-slate-200 mt-3 mb-1">7. Castration</h3><table class="mpr-table"><thead><tr><th class="row-lbl">Category</th><th>During M</th><th>Upto M</th></tr></thead><tbody><tr><td class="row-lbl">Small Animal</td>${cellHtml('s3_cas_s_dm')}${cellHtml('s3_cas_s_um')}</tr><tr><td class="row-lbl">Large Animal</td>${cellHtml('s3_cas_l_dm')}${cellHtml('s3_cas_l_um')}</tr></tbody></table>`;
+  h += `</div></div><div class="overflow-x-auto"><h3 class="text-xs font-bold text-slate-200 mb-1">${isSS?'7':'6'}. No. of AI Beneficiaries</h3><table class="mpr-table"><thead><tr><th class="row-lbl">Gender</th><th>DM ST</th><th>DM SC</th><th>DM Gen</th><th>DM Tot</th><th>UM ST</th><th>UM SC</th><th>UM Gen</th><th>UM Tot</th></tr></thead><tbody>`;
+  ['Male','Female','Total'].forEach((g,gi)=>{ const isT = gi===2; h += `<tr class="${isT?'total-row':''}"><td class="row-lbl">${g}</td>${[0,1,2,3,4,5,6,7].map(c=>cellHtml(`${p}_ben_${gi}_c${c}`, isT||c===3||c===7)).join('')}</tr>`; });
+  document.getElementById(isSS?'ss_content':'conv_content').innerHTML = h + `</tbody></table></div>`;
+}
+
+function calcKpiFor(src) {
+  const tInst = [0,1,2,3,4,5,6,8,10].reduce((s,c)=>s+num(src,`s1_t1_c${c}`),0);
+  const tCamp = S1_CAMPS.reduce((s,[p])=>s+[0,1,2,3,4,5,6,8,10].reduce((a,c)=>a+num(src,`${p}_c${c}`),0),0);
+  const vM = [...VACC_ROWS].reduce((s,[p])=>s+Array.from({length:21},(_,i)=>i+2).reduce((a,c)=>a+num(src,`${p}_c${c}`),0),0);
+  const cM = [1,2,3,4,5,6,7,8,9,10,12,13].reduce((s,c)=>s+num(src,`s3_r0_c${c}`),0);
+  const sM = [1,2,3,4,5,6,7,8,9,10,12,13].reduce((s,c)=>s+num(src,`s2_r0_c${c}`),0);
+  const fee = num(src,'s3_f1_dm')*50 + num(src,'s3_f3_dm')*10 + num(src,'s2_f1_dm')*70 + num(src,'s2_f3_dm')*10;
+  return { tM: Math.round(tInst+tCamp), vM: Math.round(vM), cM: Math.round(cM), sM: Math.round(sM), fee: Math.round(fee) };
+}
+
+function recalc() {
+  const auto = {};
+  const setA = (k,v) => { auto[k] = v === 0 ? '' : String(Math.round(v*100)/100); };
+  const calcTreatRow = p => {
+    const a1 = [0,1,2,3,4,5,6].reduce((s,c)=>s+num(state,`${p}_c${c}`),0);
+    const tm = a1 + num(state,`${p}_c8`) + num(state,`${p}_c10`);
+    const mt = num(state,`${p}_c15`)+num(state,`${p}_c16`)+num(state,`${p}_c17`);
+    const ft = num(state,`${p}_c19`)+num(state,`${p}_c20`)+num(state,`${p}_c21`);
+    setA(`${p}_c7`,a1); setA(`${p}_c12`,tm); setA(`${p}_c14`,tm+num(state,`${p}_c13`));
+    setA(`${p}_c18`,mt); setA(`${p}_c22`,ft); setA(`${p}_c23`,mt+ft);
+  };
+  calcTreatRow('s1_t1'); S1_CAMPS.forEach(([p])=>calcTreatRow(p));
+  ['tgt','cdm','cum'].forEach(k=>setA(`s1_t2_tot_${k}`, S1_CAMPS.reduce((s,[p])=>s+num(state,`${p}_${k}`),0)));
+  for (let c=0;c<24;c++) setA(`s1_t2_tot_c${c}`, S1_CAMPS.reduce((s,[p])=>s+num(state,`${p}_c${c}`)+(TREAT_AUTO.has(c)?parseFloat(auto[`${p}_c${c}`]||0):0),0));
+  for (let r=1;r<=4;r++) {
+    const p=`s1_t3_r${r}`;
+    const tot=[0,1,2,3,4,5,6].reduce((s,c)=>s+num(state,`${p}_c${c}`),0);
+    const mt=num(state,`${p}_c10`)+num(state,`${p}_c11`)+num(state,`${p}_c12`);
+    const ft=num(state,`${p}_c14`)+num(state,`${p}_c15`)+num(state,`${p}_c16`);
+    setA(`${p}_c7`,tot); setA(`${p}_c9`,tot+num(state,`${p}_c8`)); setA(`${p}_c13`,mt); setA(`${p}_c17`,ft); setA(`${p}_c18`,mt+ft);
+  }
+  setA('s1_t3_tot_mort',[1,2,3,4].reduce((s,r)=>s+num(state,`s1_t3_r${r}_mort`),0));
+  setA('s1_t3_tot_morb',[1,2,3,4].reduce((s,r)=>s+num(state,`s1_t3_r${r}_morb`),0));
+  for (let c=0;c<19;c++) setA(`s1_t3_tot_c${c}`,[1,2,3,4].reduce((s,r)=>s+num(state,`s1_t3_r${r}_c${c}`)+(OUTBREAK_AUTO.has(c)?parseFloat(auto[`s1_t3_r${r}_c${c}`]||0):0),0));
+  [1,2].forEach(r=>{
+    setA(`s1_t4_r${r}_c7`,num(state,`s1_t4_r${r}_c1`)+num(state,`s1_t4_r${r}_c3`)+num(state,`s1_t4_r${r}_c5`));
+    setA(`s1_t4_r${r}_c8`,num(state,`s1_t4_r${r}_c2`)+num(state,`s1_t4_r${r}_c4`)+num(state,`s1_t4_r${r}_c6`));
+  });
+  for (let c=1;c<=8;c++) setA(`s1_t4_r3_c${c}`, c>=7 ? parseFloat(auto[`s1_t4_r1_c${c}`]||0)+parseFloat(auto[`s1_t4_r2_c${c}`]||0) : num(state,`s1_t4_r1_c${c}`)+num(state,`s1_t4_r2_c${c}`));
+  const calcVR = p => {
+    const vt=Array.from({length:21},(_,i)=>i+2).reduce((s,c)=>s+num(state,`${p}_c${c}`),0);
+    const mt=num(state,`${p}_c24`)+num(state,`${p}_c25`)+num(state,`${p}_c26`);
+    const ft=num(state,`${p}_c28`)+num(state,`${p}_c29`)+num(state,`${p}_c30`);
+    setA(`${p}_c23`,vt); setA(`${p}_c27`,mt); setA(`${p}_c31`,ft); setA(`${p}_c32`,mt+ft);
+  };
+  VACC_ROWS.forEach(([p])=>calcVR(p)); calcVR('s4_tot_lm');
+  VACC_COLS.forEach(([c])=>{
+    const dm=VACC_ROWS.reduce((s,[p])=>s+(VACC_AUTO.has(c)?parseFloat(auto[`${p}_c${c}`]||0):num(state,`${p}_c${c}`)),0);
+    const lm=VACC_AUTO.has(c)?parseFloat(auto[`s4_tot_lm_c${c}`]||0):num(state,`s4_tot_lm_c${c}`);
+    setA(`s4_tot_dm_c${c}`,dm); setA(`s4_tot_tm_c${c}`,dm+lm);
+  });
+  for (let c=2;c<=23;c++) setA(`s4_st5_c${c}`,num(state,`s4_st0_c${c}`)+num(state,`s4_st1_c${c}`)+num(state,`s4_st2_c${c}`)-num(state,`s4_st3_c${c}`)-num(state,`s4_st4_c${c}`));
+  [[false,'s3',50],[true,'s2',70]].forEach(([isSS,p,rate])=>{
+    const rows=isSS?S2_ROWS:S3_ROWS, netR=isSS?11:9;
+    rows.forEach(([r])=>{
+      if (r===5||r===netR) return;
+      const cow=[1,2,3,4,5,6,7,8,9,10].reduce((s,c)=>s+num(state,`${p}_r${r}_c${c}`),0);
+      const buff=num(state,`${p}_r${r}_c12`)+num(state,`${p}_r${r}_c13`);
+      setA(`${p}_r${r}_c11`,cow); setA(`${p}_r${r}_c14`,buff); setA(`${p}_r${r}_c15`,cow+buff); setA(`${p}_r${r}_c17`,cow+buff+num(state,`${p}_r${r}_c16`));
+    });
+    for (let c=1;c<=17;c++) {
+      const v=r=>BREED_AUTO.has(c)?parseFloat(auto[`${p}_r${r}_c${c}`]||0):num(state,`${p}_r${r}_c${c}`);
+      setA(`${p}_r5_c${c}`,v(3)+v(4));
+      setA(`${p}_r${netR}_c${c}`, isSS ? v(6)+v(7)+v(8)-v(9)-v(10) : v(6)+v(7)-v(8));
+    }
+    setA(`${p}_f2_dm`,num(state,`${p}_f1_dm`)*rate); setA(`${p}_f2_um`,num(state,`${p}_f1_um`)*rate);
+    setA(`${p}_f4_dm`,num(state,`${p}_f3_dm`)*10); setA(`${p}_f4_um`,num(state,`${p}_f3_um`)*10);
+    [0,1].forEach(g=>{
+      setA(`${p}_ben_${g}_c3`,num(state,`${p}_ben_${g}_c0`)+num(state,`${p}_ben_${g}_c1`)+num(state,`${p}_ben_${g}_c2`));
+      setA(`${p}_ben_${g}_c7`,num(state,`${p}_ben_${g}_c4`)+num(state,`${p}_ben_${g}_c5`)+num(state,`${p}_ben_${g}_c6`));
+    });
+    for (let c=0;c<8;c++) setA(`${p}_ben_2_c${c}`,(c===3||c===7)?parseFloat(auto[`${p}_ben_0_c${c}`]||0)+parseFloat(auto[`${p}_ben_1_c${c}`]||0):num(state,`${p}_ben_0_c${c}`)+num(state,`${p}_ben_1_c${c}`));
+  });
+  document.querySelectorAll('[data-auto]').forEach(el => { el.textContent = auto[el.dataset.auto] || ''; });
+  const kpi = calcKpiFor(state);
+  document.getElementById('kpi_treat').textContent = kpi.tM;
+  document.getElementById('kpi_vacc').textContent = kpi.vM;
+  document.getElementById('kpi_conv').textContent = kpi.cM;
+  document.getElementById('kpi_ss').textContent = kpi.sM;
+  document.getElementById('kpi_fee').textContent = '₹' + kpi.fee;
+  const _maxV = Math.max(kpi.tM, kpi.vM, kpi.cM, kpi.sM, 1);
+  const _tot = kpi.tM + kpi.vM + kpi.cM + kpi.sM;
+  const _setB = (id, v) => {
+    const f = document.getElementById('bar_' + id);
+    const t = document.getElementById('bval_' + id);
+    if (f) f.style.width = (v > 0 ? Math.max(4, Math.round((v / _maxV) * 100)) : 0) + '%';
+    if (t) t.textContent = v;
+  };
+  _setB('treat', kpi.tM); _setB('vacc', kpi.vM); _setB('conv', kpi.cM); _setB('ss', kpi.sM);
+  const _pill = document.getElementById('chart_total_pill');
+  if (_pill) _pill.textContent = 'कुल: ' + _tot;
+  const cnt = pref => Object.entries(state).filter(([k,v])=>k.startsWith(pref)&&String(v).trim()!=='').length;
+  document.getElementById('cnt_treat').textContent = cnt('s1_');
+  document.getElementById('cnt_vacc').textContent = cnt('s4_');
+  document.getElementById('cnt_conv').textContent = cnt('s3_');
+  document.getElementById('cnt_ss').textContent = cnt('s2_');
+  document.getElementById('cnt_archive').textContent = archive.length;
+}
+
+function saveCurrentMonth(silent=false) {
+  if (!Object.keys(state).length) {
+    if (!silent) setBanner('पहले किसी प्रपत्र में डेटा भरें, तभी माह सेव होगा।');
+    return;
+  }
+  const month = document.getElementById('meta_month').value;
+  const date = document.getElementById('meta_date').value;
+  const fy = fyOf(date, month);
+  const rec = {
+    id: `${fy}|${month}`, fy, month, date,
+    center: document.getElementById('meta_center').value || 'पशुचिकित्सा केंद्र',
+    block: document.getElementById('meta_block').value || '',
+    district: document.getElementById('meta_district').value || '',
+    cells: { ...state }
+  };
+  archive = [rec, ...archive.filter(r => r.id !== rec.id)];
+  persistArchive(archive);
+  renderArchive();
+  document.getElementById('cnt_archive').textContent = archive.length;
+  if (!silent) setBanner(`${month} ${fy} का रिकॉर्ड सेव हो गया — अब 5. रिकॉर्ड में कभी भी तारीख/माह डालकर निकालें!`);
+}
+
+function onCell(id, val) {
+  if (val === '' || val === null) { delete state[id]; aiFilled.delete(id); } else { state[id] = val; }
+  recalc();
+  saveCurrentMonth(true);
+}
+
+function syncMeta() {
+  const c = document.getElementById('meta_center').value || '—';
+  const d = document.getElementById('meta_district').value || '—';
+  const b = document.getElementById('meta_block').value || '—';
+  const m = document.getElementById('meta_month').value || '—';
+  const dt = document.getElementById('meta_date').value || '—';
+  document.querySelectorAll('.meta-line').forEach(el => { el.textContent = `संस्था: ${c} • ब्लॉक: ${b} • ज़िला: ${d} • माह: ${m} • दिनांक: ${dt}`; });
+}
+
+function switchPage(key) {
+  ['treat','vacc','conv','ss','archive'].forEach(k => {
+    document.getElementById('page_'+k).classList.toggle('hidden', k !== key);
+    const btn = document.getElementById('tab_'+k);
+    btn.className = k === key
+      ? 'tab-btn btn-primary px-3 py-2 text-xs font-bold shrink-0 cursor-pointer'
+      : 'tab-btn btn-secondary px-3 py-2 text-xs font-bold shrink-0 cursor-pointer';
+  });
+  if (key === 'archive') renderArchive();
+}
+
+function onArchiveDatePick() {
+  const d = document.getElementById('arch_date').value;
+  if (d) {
+    const mo = parseInt(d.split('-')[1], 10);
+    if (mo >= 1 && mo <= 12) document.getElementById('arch_month').value = MONTHS[mo - 1];
+  }
+  renderArchive();
+}
+function quickLookup(month, date) {
+  document.getElementById('arch_month').value = month;
+  document.getElementById('arch_date').value = date;
+  document.getElementById('arch_fy').value = '';
+  renderArchive();
+}
+function clearArchiveFilters() {
+  document.getElementById('arch_month').value = '';
+  document.getElementById('arch_date').value = '';
+  document.getElementById('arch_fy').value = '';
+  renderArchive();
+}
+function renderArchive() {
+  const mf = document.getElementById('arch_month').value;
+  const df = document.getElementById('arch_date').value;
+  const ff = document.getElementById('arch_fy').value;
+  const list = archive.filter(r => {
+    if (ff && r.fy !== ff) return false;
+    if (mf && r.month !== mf) return false;
+    if (df && r.date && r.date !== df && r.month !== MONTHS[parseInt(df.split('-')[1],10)-1]) return false;
+    return true;
+  }).sort((a,b) => (b.date === df) - (a.date === df) || b.fy.localeCompare(a.fy));
+  const el = document.getElementById('archiveList');
+  if (!list.length) {
+    el.innerHTML = `<div class="surface-card p-5 text-center text-xs text-slate-400">इस तारीख / माह का कोई रिकॉर्ड नहीं मिला — दूसरा माह चुनें या "फ़िल्टर हटाएं" दबाएं।</div>`;
+    return;
+  }
+  el.innerHTML = list.map(r => {
+    const k = calcKpiFor(r.cells);
+    const dispDate = r.date ? r.date.split('-').reverse().join('/') : '—';
+    return `<div class="surface-card p-3 space-y-2.5">
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="badge-soft px-2 py-0.5 text-xs font-extrabold">${r.month} ${r.fy}</span>
+            <span class="text-[11px] text-slate-400">दिनांक: ${dispDate}</span>
+          </div>
+          <div class="text-xs font-bold text-slate-100 mt-1">${r.center} ${r.block ? '• '+r.block : ''}</div>
+        </div>
+        <button onclick="deleteRecord('${r.id}')" class="btn-danger px-2 py-1 text-[11px] font-bold cursor-pointer">हटाएं</button>
+      </div>
+      <div class="flex flex-wrap gap-1 text-[11px]">
+        <span class="btn-secondary px-2 py-1">1. उपचार: <strong>${k.tM}</strong></span>
+        <span class="btn-secondary px-2 py-1">2. टीकाकरण: <strong>${k.vM}</strong></span>
+        <span class="btn-secondary px-2 py-1">3. कन्वें.: <strong>${k.cM}</strong></span>
+        <span class="btn-secondary px-2 py-1">4. सेक्स सॉर्ट: <strong>${k.sM}</strong></span>
+        <span class="btn-secondary px-2 py-1">शुल्क: <strong>₹${k.fee}</strong></span>
+      </div>
+      <div class="flex gap-2">
+        <button onclick="loadRecord('${r.id}')" class="btn-primary flex-1 px-3 py-2 text-xs font-bold cursor-pointer">खोलें (Load)</button>
+        <button onclick="loadAndPrint('${r.id}')" class="btn-secondary px-3 py-2 text-xs font-semibold cursor-pointer">प्रिंट / PDF</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function loadRecord(id) {
+  const rec = archive.find(r => r.id === id);
+  if (!rec) return;
+  saveUndo();
+  Object.keys(state).forEach(k => delete state[k]);
+  aiFilled.clear();
+  Object.entries(rec.cells).forEach(([k,v]) => { state[k] = String(v); aiFilled.add(k); });
+  document.getElementById('meta_center').value = rec.center || '';
+  document.getElementById('meta_block').value = rec.block || '';
+  document.getElementById('meta_district').value = rec.district || '';
+  document.getElementById('meta_month').value = rec.month;
+  if (rec.date) document.getElementById('meta_date').value = rec.date;
+  renderAll();
+  switchPage('treat');
+  setBanner(`${rec.month} ${rec.fy} (${rec.date ? rec.date.split('-').reverse().join('/') : ''}) की पूरी MPR चारों प्रपत्रों में खुल गई!`);
+}
+function loadAndPrint(id) { loadRecord(id); setTimeout(() => window.print(), 250); }
+function deleteRecord(id) {
+  archive = archive.filter(r => r.id !== id);
+  persistArchive(archive);
+  renderArchive();
+  document.getElementById('cnt_archive').textContent = archive.length;
+  setBanner('चयनित मासिक रिकॉर्ड हटा दिया गया।');
+}
+
+function saveUndo() { undoStack = { s: {...state}, a: new Set(aiFilled) }; document.getElementById('undoBtn').classList.remove('hidden'); }
+function undoLast() {
+  if (!undoStack) return;
+  Object.keys(state).forEach(k => delete state[k]); Object.assign(state, undoStack.s);
+  aiFilled.clear(); undoStack.a.forEach(k => aiFilled.add(k)); undoStack = null;
+  document.getElementById('undoBtn').classList.add('hidden');
+  renderAll(); setBanner('पिछला डेटा वापस आ गया।');
+}
+function applyBatch(map, msg) {
+  saveUndo();
+  Object.entries(map).forEach(([k,v]) => { state[k] = String(v); aiFilled.add(k); });
+  renderAll();
+  saveCurrentMonth(true);
+  setBanner(msg);
+}
+function fillSample(which) {
+  if (which === 'treat') applyBatch({ s1_t1_c0:25, s1_t1_c1:14, s1_t1_c2:6, s1_t1_c3:9, s1_t1_c4:1, s1_t1_c5:2, s1_t1_c6:3, s1_t1_c8:18, s1_t1_c10:12, s1_t1_c13:340, s1_t1_c15:10, s1_t1_c16:4, s1_t1_c17:22, s1_t1_c19:5, s1_t1_c20:2, s1_t1_c21:11, s1_t2_r1_tgt:4, s1_t2_r1_cdm:1, s1_t2_r1_cum:3, s1_t2_r1_c0:40, s1_t2_r1_c1:20, s1_t3_r1_type:'FMD', s1_t3_r1_morb:8, s1_t3_r1_c0:8, s1_t4_r1_c1:50, s1_t4_r1_c2:10, s1_t4_r1_c3:45, s1_t4_r1_c4:15, s1_t4_r1_c5:20, s1_t4_r1_c6:5, s1_t4_r2_c1:210, s1_t4_r2_c2:35, s1_t4_r2_c3:120, s1_t4_r2_c4:40, s1_t4_r2_c5:80, s1_t4_r2_c6:18 }, 'प्रपत्र 1 (उपचार) भर गया और मासिक रिकॉर्ड में ऑटो-सेव हो गया!');
+  else if (which === 'vacc') applyBatch({ s4_r1_c2:256, s4_r1_c3:104, s4_r1_c6:180, s4_r1_c7:90, s4_r1_c12:60, s4_r1_c15:22, s4_r1_c18:14, s4_r1_c22:8, s4_r1_c24:10, s4_r1_c26:22, s4_r1_c28:7, s4_r1_c30:13, s4_c4_c2:35, s4_c5_c2:48, s4_c8_c6:120, s4_c15_c16:50, s4_tot_lm_c2:600, s4_tot_lm_c3:240, s4_st0_c2:500, s4_st1_c2:200, s4_st3_c2:339 }, 'प्रपत्र 2 (टीकाकरण) भर गया और मासिक रिकॉर्ड में ऑटो-सेव हो गया!');
+  else if (which === 'conv') applyBatch({ s3_r0_c0:150, s3_r0_c1:19, s3_r0_c2:14, s3_r0_c4:8, s3_r0_c7:11, s3_r0_c9:4, s3_r0_c12:16, s3_r0_c16:280, s3_r1_c1:12, s3_r2_c1:7, s3_r3_c1:4, s3_r4_c1:3, s3_r6_c1:100, s3_r7_c1:50, s3_r8_c1:19, s3_f1_dm:72, s3_f1_um:352, s3_f3_dm:20, s3_f3_um:95, s3_ben_0_c0:6, s3_ben_0_c1:14, s3_ben_0_c2:32, s3_ben_1_c1:8, s3_ben_1_c2:12, s3_cas_s_dm:15, s3_cas_s_um:70, s3_cas_l_dm:9, s3_cas_l_um:42, s3_bp1:72, s3_bp2:68, s3_bp3:352, s3_bp4:340 }, 'प्रपत्र 3 (कन्वेंशनल) भर गया और मासिक रिकॉर्ड में ऑटो-सेव हो गया!');
+  else if (which === 'ss') applyBatch({ s2_r0_c0:60, s2_r0_c1:11, s2_r0_c2:9, s2_r0_c4:5, s2_r0_c7:7, s2_r0_c9:3, s2_r0_c12:8, s2_r0_c16:110, s2_r1_c1:8, s2_r2_c1:5, s2_r3_c1:2, s2_r4_c1:4, s2_r6_c1:40, s2_r7_c1:20, s2_r8_c1:5, s2_r9_c1:11, s2_r10_c1:4, s2_f1_dm:43, s2_f1_um:153, s2_f3_dm:10, s2_f3_um:34, s2_bp1:43, s2_bp2:41, s2_bp3:153, s2_bp4:148, s2_ben_0_c0:3, s2_ben_0_c1:10, s2_ben_0_c2:18, s2_ben_1_c1:5, s2_ben_1_c2:7 }, 'प्रपत्र 4 (सेक्स सॉर्टेड) भर गया और मासिक रिकॉर्ड में ऑटो-सेव हो गया!');
+}
+function fillAllFourSamples() {
+  saveUndo(); const prev = undoStack;
+  fillSample('treat'); fillSample('vacc'); fillSample('conv'); fillSample('ss');
+  undoStack = prev;
+  saveCurrentMonth(true);
+  setBanner('चारों प्रपत्र भर गए और December 2026-27 का रिकॉर्ड ऑटो-सेव हो गया! "5. रिकॉर्ड" टैब खोलकर June / February खोजें।');
+}
+function simulatePhotoUpload(which, input) {
+  const f = input.files && input.files[0]; if (!f) return;
+  setBanner(`Server AI द्वारा "${f.name}" पढ़ा जा रहा है...`);
+  setTimeout(() => { fillSample(which); setBanner(`"${f.name}" से प्रपत्र भर गया और मासिक रिकॉर्ड में ऑटो-सेव हो गया!`); input.value = ''; }, 400);
+}
+function clearPage(prefix) {
+  saveUndo(); Object.keys(state).forEach(k => { if (k.startsWith(prefix)) { delete state[k]; aiFilled.delete(k); } });
+  renderAll(); setBanner('चुना हुआ प्रपत्र साफ़ हो गया — बाकी प्रपत्र व सेव रिकॉर्ड सुरक्षित हैं।');
+}
+function clearAll() {
+  saveUndo(); Object.keys(state).forEach(k => delete state[k]); aiFilled.clear();
+  renderAll(); setBanner('वर्तमान फॉर्म साफ़ हो गया — "5. रिकॉर्ड" टैब के सभी पुराने माह सुरक्षित हैं!');
+}
+function setBanner(msg) { document.getElementById('statusBanner').textContent = msg; }
+function renderAll() { renderTreat(); renderVacc(); renderBreeding(false); renderBreeding(true); syncMeta(); recalc(); renderArchive(); }
+renderAll();
+runWelcomeSequence();
+</script>
+</body>
+</html>
