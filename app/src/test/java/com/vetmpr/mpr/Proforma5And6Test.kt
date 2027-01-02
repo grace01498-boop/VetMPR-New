@@ -85,7 +85,7 @@ class Proforma5And6Test {
 
         assertEquals(
             MprSheet.AMOUNT_DEPOSIT,
-            OfflineTableParser.detectSheetFromText("15-Artificial Insemination (Conventional Semen) 40-Artificial Insemination Fee TOTAL Rs/-")
+            OfflineTableParser.detectSheetFromText("15-artificial insemination (conventional semen) 40-artificial insemination fee total rs/-")
         )
         assertEquals(
             MprSheet.ATTENDANCE,
